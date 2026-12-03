@@ -83,7 +83,7 @@ def main():  # noqa: C901
         touch_path = ROOT / sys.argv[sys.argv.index("--touch") + 1]
     token = os.environ.get("AMO_TOKEN", "").strip()
     if not token:
-        sys.exit("Нет AMO_TOKEN — вкладка «Telegram → CAP / CRP» будет без данных amo.")
+        sys.exit("Нет AMO_TOKEN — вкладки «Telegram → CRP» и «Telegram → CAP» будет без данных amo.")
     cfg = load_config()
     tc = cfg.get("tg_conv") or {}
     base = f"https://{cfg['amo']['subdomain']}.amocrm.ru"

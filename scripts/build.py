@@ -419,7 +419,7 @@ def build_crm(cfg, crm, rows, merges, touch, amo):
 
 
 def build_tg(cfg, rows, meta, merges, touch, tg):
-    """Вкладка «Telegram → CAP / CRP»: клик по ссылке на Telegram Personal в письме -> входящее в TG в сделке.
+    """Вкладки «Telegram → CRP» и «Telegram → CAP»: клик по ссылке на Telegram Personal в письме -> входящее в TG в сделке.
 
     Конверсии ставит сценарий amoCRM (флаг «Email-конверсия» + поля письма), здесь мы их только считаем.
     Знаменатель — люди, кликнувшие на Telegram в письмах цепочек (Sendsay), у которых в amo нашёлся контакт
