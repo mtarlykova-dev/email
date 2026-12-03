@@ -429,13 +429,13 @@ tbody tr:hover td { background: #fafcf7; }
       <h3 class="kgroup">Сайт / ЛК → SQL</h3>
       <div class="kpis" id="crp-kpis"></div>
       <p class="mnote" id="crp-note"></p>
-      <h3 class="kgroup">Telegram → сообщение менеджеру</h3>
+      <h3 class="kgroup">Telegram → MQL → SQL</h3>
       <div class="kpis" id="crp-tg-kpis"></div>
       <p class="mnote" id="crp-tg-note"></p>
     </section>
     <section>
       <h2>По письмам</h2>
-      <p class="sub">«Перешли» — уникальные люди, кликнувшие в этом письме. SQL засчитывается письму, из которого человек последним перешёл на сайт до перехода сделки в SQL; MQL — кликнувшие в письме, чья сделка сейчас на этапе до SQL. Сообщение в Telegram — письму последнего клика на Telegram.</p>
+      <p class="sub">«Перешли» — уникальные люди, кликнувшие в этом письме. SQL засчитывается письму, из которого человек последним перешёл на сайт до перехода сделки в SQL; MQL — кликнувшие в письме, чья сделка сейчас на этапе до SQL. Сообщение в Telegram и SQL через Telegram — письму последнего клика на Telegram.</p>
       <div class="tbl-wrap" id="crp-letters"></div>
     </section>
     <section>
@@ -445,7 +445,7 @@ tbody tr:hover td { background: #fafcf7; }
     </section>
     <section>
       <h2>Сделки SQL</h2>
-      <p class="sub">Сделки, дошедшие до SQL после перехода на сайт, со ссылкой в amoCRM.</p>
+      <p class="sub">Сделки, дошедшие до SQL после клика в письме — на сайт / ЛК или на Telegram, со ссылкой в amoCRM.</p>
       <div class="tbl-wrap" id="crp-deals"></div>
     </section>
     <section>
@@ -1156,7 +1156,7 @@ tbody tr:hover td { background: #fafcf7; }
     $("crp-chain").textContent = (C.title || "").split(" → ")[0] || C.scenario_name || "";
     const chain = esc($("crp-chain").textContent), win = C.window_days || 30, tgw = C.tg_window || 7;
     const goal = sql ? `дошла до SQL — этапа «${esc(C.sql_from)}» или любого после него` : `перешла на этап ${st.map(x => "«" + x[1] + "»").join(", ").replace(/, ([^,]*)$/, " или $1")}`;
-    $("crp-rule").textContent = `Два пути из писем цепочки ${chain}. Сайт / ЛК: человек перешёл по ссылке на сайт или в личный кабинет, и в течение ${win} дней его сделка в ${C.pipeline || "воронке"} ${goal}. MQL — у кого сделка есть, но пока на этапе до ${sql ? "«" + esc(C.sql_from) + "»" : "SQL"}. Telegram: человек нажал ссылку на Telegram Personal и в течение ${tgw} дней написал менеджеру — это фиксирует сценарий amoCRM флагом «Email-конверсия». Люди сопоставляются по email контакта сделки, каждый считается один раз.`;
+    $("crp-rule").textContent = `Два пути из писем цепочки ${chain}. Сайт / ЛК: человек перешёл по ссылке на сайт или в личный кабинет, и в течение ${win} дней его сделка в ${C.pipeline || "воронке"} ${goal}. MQL — у кого сделка есть, но пока на этапе до ${sql ? "«" + esc(C.sql_from) + "»" : "SQL"}. Telegram: человек нажал ссылку на Telegram Personal, в течение ${tgw} дней написал менеджеру (MQL — это фиксирует сценарий amoCRM флагом «Email-конверсия») и в течение ${win} дней после клика его сделка ${goal} (SQL). Люди сопоставляются по email контакта сделки, каждый считается один раз.`;
     const empty = msg => { ids.forEach(id => $(id).innerHTML = ""); $("crp-note").textContent = ""; $("crp-tg-note").textContent = ""; $("crp-kpis").innerHTML = `<p class="empty" style="grid-column:1/-1">${msg}</p>`; };
     if (!C.has_touch) return empty("Нет данных о кликах по людям из Sendsay — они появятся после следующего обновления отчёта.");
     if (!C.has_amo) return empty("Данных из amoCRM пока нет. Нужен секрет AMO_TOKEN в настройках репозитория (Settings → Secrets and variables → Actions), затем перезапустите «Обновить отчёт».");
@@ -1177,43 +1177,44 @@ tbody tr:hover td { background: #fafcf7; }
     const G = C.tg || {};
     $("crp-tg-kpis").innerHTML = [
       ["Перешли в Telegram", fmtInt(G.clickers), `${pct(G.clickers, C.recipients)} от получивших`],
-      ["Написали в Telegram", fmtInt(G.conv), `сделка в ${pipe}, флаг «Email-конверсия»`],
-      ["Конверсия", pct(G.conv, G.clickers), "написали / перешли в Telegram"],
-      ["Медиана: клик → сообщение", lagH(G.lag_median_h), "по полям сделки"],
+      ["MQL — написали в Telegram", fmtInt(G.conv), `${pct(G.conv, G.clickers)} от перешедших, флаг «Email-конверсия»`],
+      [sql ? `SQL в ${pipe}` : `Конверсия в ${pipe}`, fmtInt(G.sql || 0), `${pct(G.sql || 0, G.clickers)} от перешедших в Telegram`],
+      ["Медиана: клик → сообщение", lagH(G.lag_median_h), `до SQL — ${G.sql_lag_median == null ? "—" : String(G.sql_lag_median).replace(".", ",") + " дн."}`],
       ["Ещё могут написать", fmtInt(G.open), `с клика прошло меньше ${tgw} дней`],
     ].map(kpi).join("");
-    $("crp-tg-note").textContent = G.other_pipe ? `Ещё ${fmtInt(G.other_pipe)} написали после клика в этой цепочке, но их сделка в другой воронке.` : "";
+    $("crp-tg-note").textContent = `SQL — сделка дошла до ${sql ? "«" + C.sql_from + "»" : "целевого этапа"} или дальше в течение ${win} дней после клика на Telegram; из них написали в Telegram (флаг) — ${fmtInt(G.sql_wrote || 0)}, остальные дошли до SQL без отмеченного сообщения.` +
+      (G.other_pipe ? ` Ещё ${fmtInt(G.other_pipe)} написали после клика в этой цепочке, но их сделка в другой воронке.` : "");
 
     const L = C.letters || [], two = (n, p) => `${fmtInt(n)}<small>${p}</small>`, dash = `<span class="muted">—</span>`;
     const nst = st.length;
     $("crp-letters").innerHTML = !L.length ? `<p class="empty">Писем цепочки за период нет.</p>` :
-      `<table><thead><tr class="hg"><th colspan="3"></th><th class="gs" colspan="${4 + nst}">Сайт / ЛК</th><th class="gs" colspan="2">Telegram</th></tr>` +
-      `<tr><th>Письмо</th><th>Получили</th><th>Открыли</th><th class="gs">Перешли</th><th>MQL</th><th>${sql ? "SQL" : "Конверсий"}</th><th>% от пере&shy;шедших</th>${st.map(x => `<th>${esc(x[1])}</th>`).join("")}<th class="gs">Перешли</th><th>Написали</th></tr></thead><tbody>` +
+      `<table><thead><tr class="hg"><th colspan="3"></th><th class="gs" colspan="${3 + nst}">Сайт / ЛК</th><th class="gs" colspan="3">Telegram</th></tr>` +
+      `<tr><th>Письмо</th><th>Получили</th><th>Открыли</th><th class="gs">Перешли</th><th>MQL</th><th>${sql ? "SQL" : "Конверсий"}</th>${st.map(x => `<th>${esc(x[1])}</th>`).join("")}<th class="gs">Перешли</th><th>MQL — написали</th><th>${sql ? "SQL" : "Конверсий"}</th></tr></thead><tbody>` +
       L.map(l => `<tr><td class="camp"><b>${esc(l.label)}</b></td><td>${fmtInt(l.recipients)}</td><td>${two(l.openers, pct(l.openers, l.recipients))}</td>` +
-        `<td class="gs">${two(l.clickers, pct(l.clickers, l.recipients))}</td><td>${mqlOk ? fmtInt(l.mql) : dash}</td><td><b>${fmtInt(l.conv)}</b></td><td>${pct(l.conv, l.clickers)}</td>` +
+        `<td class="gs">${two(l.clickers, pct(l.clickers, l.recipients))}</td><td>${mqlOk ? fmtInt(l.mql) : dash}</td><td><b>${fmtInt(l.conv)}</b><small>${pct(l.conv, l.clickers)}</small></td>` +
         st.map(x => `<td>${l.by_status[x[0]] ? fmtInt(l.by_status[x[0]]) : dash}</td>`).join("") +
-        `<td class="gs">${fmtInt(l.tg_clickers)}</td><td><b>${fmtInt(l.tg_conv)}</b>${l.tg_clickers ? `<small>${pct(l.tg_conv, l.tg_clickers)}</small>` : ""}</td></tr>`).join("") +
+        `<td class="gs">${fmtInt(l.tg_clickers)}</td><td><b>${fmtInt(l.tg_conv)}</b>${l.tg_clickers ? `<small>${pct(l.tg_conv, l.tg_clickers)}</small>` : ""}</td><td><b>${fmtInt(l.tg_sql || 0)}</b>${l.tg_clickers ? `<small>${pct(l.tg_sql || 0, l.tg_clickers)}</small>` : ""}</td></tr>`).join("") +
       `<tr class="grp"><td>Вся цепочка</td><td>${fmtInt(C.recipients)}</td><td>${two(C.openers, pct(C.openers, C.recipients))}</td><td class="gs">${two(C.clickers, pct(C.clickers, C.recipients))}</td>` +
-        `<td>${mqlOk ? fmtInt(C.mql) : "—"}</td><td>${fmtInt(C.conv)}</td><td>${pct(C.conv, C.clickers)}</td>` +
+        `<td>${mqlOk ? fmtInt(C.mql) : "—"}</td><td>${fmtInt(C.conv)}<small>${pct(C.conv, C.clickers)}</small></td>` +
         st.map(x => `<td>${fmtInt(C.by_status[x[0]] || 0)}</td>`).join("") +
-        `<td class="gs">${fmtInt(G.clickers)}</td><td>${fmtInt(G.conv)}<small>${pct(G.conv, G.clickers)}</small></td></tr></tbody></table>` +
-      `<p class="sub" style="margin-top:8px">Под числом — доля от получивших (открыли, перешли) или от перешедших в Telegram (написали). Человек мог получить и кликнуть несколько писем, поэтому строка «Вся цепочка» меньше суммы по письмам.${sql ? ` Этапы ${st.map(x => "«" + x[1] + "»").join(", ")} — сколько из SQL дошли до них после клика.` : ""}</p>`;
+        `<td class="gs">${fmtInt(G.clickers)}</td><td>${fmtInt(G.conv)}<small>${pct(G.conv, G.clickers)}</small></td><td>${fmtInt(G.sql || 0)}<small>${pct(G.sql || 0, G.clickers)}</small></td></tr></tbody></table>` +
+      `<p class="sub" style="margin-top:8px">Под числом — доля: у «Открыли» и «Перешли» — от получивших, у MQL и SQL — от перешедших по этому пути. Человек мог получить и кликнуть несколько писем, поэтому строка «Вся цепочка» меньше суммы по письмам.${sql ? ` Этапы ${st.map(x => "«" + x[1] + "»").join(", ")} — сколько из SQL дошли до них после клика.` : ""}</p>`;
 
     const bars = [...(mqlOk ? [[`MQL — сделка до «${C.sql_from}»`, C.mql]] : []), ...(sql ? [[`SQL — «${C.sql_from}» и дальше`, C.conv]] : []), ...st.map(x => [x[1], C.by_status[x[0]] || 0])];
     $("crp-status-sub").textContent = `Из ${fmtInt(C.clickers)} перешедших на сайт: где сейчас сделка (MQL) и докуда дошла после клика за ${win} дней. Один человек может попасть в несколько строк этапов.`;
     const mx = Math.max(1, ...bars.map(x => x[1]));
     $("crp-status").innerHTML = bars.map((x, i) => `<div class="row"><span>${esc(x[0])}</span><span class="track"><b style="width:${(x[1] / mx * 100).toFixed(1)}%;background:var(${SLOTS[i % SLOTS.length]})"></b></span><span>${fmtInt(x[1])}</span></div>`).join("");
 
-    const D = C.deals || [], left = (id, n) => $(id).querySelectorAll("tr").forEach(tr => [...tr.children].slice(0, n).forEach(td => td.style.textAlign = "left"));
+    const D = [...(C.deals || []).map(d => ({ ...d, path: "Сайт / ЛК" })), ...(G.sql_deals || []).map(d => ({ ...d, path: "Telegram" }))].sort((a, b) => (b.at || "").localeCompare(a.at || "")), left = (id, n) => $(id).querySelectorAll("tr").forEach(tr => [...tr.children].slice(0, n).forEach(td => td.style.textAlign = "left"));
     $("crp-deals").innerHTML = !D.length ? `<p class="empty">Конверсий пока нет.</p>` :
-      `<table><thead><tr><th>Сделка</th><th>${sql ? "Этап SQL" : "Этап"}</th><th>Дальше дошла до</th><th>Письмо</th><th>Переход на сайт</th><th>Когда перешла</th></tr></thead><tbody>` +
-      D.map(d => `<tr><td><a href="${esc(C.amo_url + d.lead)}" target="_blank" rel="noopener">#${esc(d.lead)}</a></td><td>${esc(d.status)}</td><td>${(d.reached || []).length ? esc(d.reached.join(", ")) : dash}</td><td class="camp">${esc(d.letter)}</td><td>${fmtDT(d.click)}</td><td>${fmtDT(d.at)}</td></tr>`).join("") + `</tbody></table>`;
-    left("crp-deals", 4);
+      `<table><thead><tr><th>Сделка</th><th>${sql ? "Этап SQL" : "Этап"}</th><th>Дальше дошла до</th><th>Письмо</th><th>Путь</th><th>Клик</th><th>Когда перешла</th></tr></thead><tbody>` +
+      D.map(d => `<tr><td><a href="${esc(C.amo_url + d.lead)}" target="_blank" rel="noopener">#${esc(d.lead)}</a></td><td>${esc(d.status)}</td><td>${(d.reached || []).length ? esc(d.reached.join(", ")) : dash}</td><td class="camp">${esc(d.letter)}</td><td>${d.path}</td><td>${fmtDT(d.click)}</td><td>${fmtDT(d.at)}</td></tr>`).join("") + `</tbody></table>`;
+    left("crp-deals", 5);
 
     const T = G.deals || [];
     $("crp-tg-deals").innerHTML = !T.length ? `<p class="empty">Пока никто не написал.</p>` :
-      `<table><thead><tr><th>Сделка</th><th>Этап сейчас</th><th>Письмо</th><th>Клик на Telegram</th><th>Сообщение</th><th>Через</th></tr></thead><tbody>` +
-      T.map(d => `<tr><td><a href="${esc(C.amo_url + d.lead)}" target="_blank" rel="noopener">#${esc(d.lead)}</a></td><td>${esc(d.status)}</td><td class="camp">${esc(d.letter)}</td><td>${d.click ? fmtDT(d.click) : "—"}</td><td>${d.at ? fmtDT(d.at) : "—"}</td><td>${lagH(d.lag_h)}</td></tr>`).join("") + `</tbody></table>`;
+      `<table><thead><tr><th>Сделка</th><th>Этап сейчас</th><th>Письмо</th><th>Клик на Telegram</th><th>Сообщение</th><th>Через</th><th>SQL</th></tr></thead><tbody>` +
+      T.map(d => `<tr><td><a href="${esc(C.amo_url + d.lead)}" target="_blank" rel="noopener">#${esc(d.lead)}</a></td><td>${esc(d.status)}</td><td class="camp">${esc(d.letter)}</td><td>${d.click ? fmtDT(d.click) : "—"}</td><td>${d.at ? fmtDT(d.at) : "—"}</td><td>${lagH(d.lag_h)}</td><td>${d.sql ? `${esc(d.sql)}<small class="muted" style="display:block">${fmtDT(d.sql_at)}</small>` : dash}</td></tr>`).join("") + `</tbody></table>`;
     left("crp-tg-deals", 3);
 
     const W = (C.weeks || []).slice().reverse();
