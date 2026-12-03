@@ -85,6 +85,13 @@ jobs:
           AMO_TOKEN: ${{ secrets.AMO_TOKEN }}
         run: python scripts/fetch_amo.py
 
+      - name: Конверсии «клик на Telegram → написал» из amoCRM для вкладки «Telegram → CAP / CRP» (адреса в репозиторий не сохраняются)
+        if: env.HAS_AMO == 'true'
+        continue-on-error: true   # без amo остальной отчёт всё равно опубликуется
+        env:
+          AMO_TOKEN: ${{ secrets.AMO_TOKEN }}
+        run: python scripts/fetch_amo_tg.py
+
       - name: Сборка страницы и алертов (данные шифруются паролем)
         env:
           REPORT_PASSWORD: ${{ secrets.REPORT_PASSWORD }}
