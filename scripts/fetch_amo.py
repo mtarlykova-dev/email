@@ -2,9 +2,9 @@
 """Забирает из amoCRM смены этапов сделок для вкладок «цепочка → воронка» (config.json → crm_tabs).
 
 Берём события «этап сделки изменён» (lead_status_changed) в воронке каждой вкладки на её целевые
-этапы и на этапы SQL («Переговоры» и всё после них по порядку этапов в воронке) — и email контактов этих сделок.
+этапы и на этапы SQL («Offer consideration» и всё после него по порядку этапов в воронке) — и email контактов этих сделок.
 Ещё для каждого, кто кликнул в письмах цепочки на сайт/ЛК или на Telegram (data/touch.json), ищем контакт
-по email и его сделки в воронке вкладки с текущим этапом — для MQL (сделка до «Переговоров»).
+по email и его сделки в воронке вкладки с текущим этапом — для MQL (сделка на этапе до SQL).
 Сопоставление с кликами Sendsay делает build.py; в отчёт попадают только агрегаты.
 data/amo.json содержит адреса — он в .gitignore и в репозиторий не попадает.
 
@@ -76,7 +76,7 @@ def main():
     days = int(cfg.get("conversions", {}).get("days", 90)) + 2
     since = dt.datetime.now(MSK) - dt.timedelta(days=days)
 
-    sql_match = [m.lower() for m in cfg.get("sql_stage_match", ["переговор", "negotiat"])]
+    sql_match = [m.lower() for m in cfg.get("sql_stage_match", ["offer consideration"])]
     events, pipelines = [], {}
     for key, tab in tabs.items():
         pid = int(tab["pipeline_id"])
@@ -85,14 +85,14 @@ def main():
         pipe = get(base, token, f"/api/v4/leads/pipelines/{pid}", debug=debug)
         sts = pipe.get("_embedded", {}).get("statuses", [])
         real = {st["id"]: st["name"] for st in sts}
-        # Граница SQL: этап из config (sql_from_status) или первый по порядку с «переговор» в названии.
+        # Граница SQL: этап из config (sql_from_status) или первый по порядку, чьё название содержит sql_stage_match.
         order = sorted(sts, key=lambda st: (st.get("sort", 0), st["id"]))
         sql_from = int(tab["sql_from_status"]) if str(tab.get("sql_from_status", "")).isdigit() else next(
             (st["id"] for st in order if any(m in (st.get("name") or "").lower() for m in sql_match)), None)
         print(f"Воронка {tab.get('pipeline_name', pid)}, этапы: " + " → ".join(f"{st['name']} ({st['id']})" for st in order))
         sql_ids = []
         if sql_from is None or sql_from not in real:
-            print(f"::warning::В воронке {tab.get('pipeline_name', pid)} не нашла этап «Переговоры» — MQL/SQL не посчитаются. "
+            print(f"::warning::В воронке {tab.get('pipeline_name', pid)} не нашла этап начала SQL (sql_stage_match: {sql_match}) — MQL/SQL не посчитаются. "
                   f"Укажите ID этапа в config.json → crm_tabs.{key}.sql_from_status")
         else:
             srt = next(st.get("sort", 0) for st in sts if st["id"] == sql_from)

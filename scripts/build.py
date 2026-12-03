@@ -320,10 +320,10 @@ def build_crm(cfg, tab_key, crm, rows, merges, touch, amo, tg_conv=None):  # noq
     """Вкладка «цепочка → воронка amo».
 
     Сайт / ЛК: после перехода по ссылке на сайт или ЛК из любого письма цепочки в течение window_days
-    сделка человека в воронке дошла до SQL — этапа «Переговоры» или любого после него (если этап
+    сделка человека в воронке дошла до SQL — этапа «Offer consideration» или любого после него (если этап
     не найден — до целевых этапов statuses, как раньше). Засчитывается первому такому событию,
     письмо — последнее, по которому был переход до него.
-    MQL — кликнувшие на сайт, у кого сделка в воронке есть, но сейчас она до «Переговоров».
+    MQL — кликнувшие на сайт, у кого сделка в воронке есть, но сейчас она на этапе до SQL.
     Telegram: клик на Telegram в письме цепочки -> флаг «Email-конверсия» в сделке этой воронки
     (его ставит сценарий amoCRM, данные — build_tg).
     В отчёт идут только агрегаты и номера сделок.
@@ -428,7 +428,7 @@ def build_crm(cfg, tab_key, crm, rows, merges, touch, amo, tg_conv=None):  # noq
             deals.append({"lead": lead, "letter": letters[c[1]]["label"], "click": c[0], "status": stage_name.get(sid) or dict(statuses).get(sid, sid),
                           "reached": [dict(statuses)[x] for x in by_status if x in reached], "at": t})
 
-    # MQL: кликнули на сайт, сделка в воронке есть, сейчас до «Переговоров», до SQL после клика не дошли.
+    # MQL: кликнули на сайт, сделка в воронке есть, сейчас на этапе до SQL, до SQL после клика не дошли.
     mql, sql_before, no_deal = set(), set(), 0
     if sql_ids and out["has_people"]:
         for email in clicks:

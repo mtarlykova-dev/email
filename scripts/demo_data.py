@@ -136,10 +136,10 @@ CAMPAIGN_SUBJECTS = [
 ]
 
 
-DEMO_PIPES = {  # выдуманные этапы воронок: [ID, название]; SQL — с «Переговоров»
-    "3": (10521326, [[84300010, "Первичный контакт"], [84300011, "Квалификация"], [84300012, "Переговоры"],
+DEMO_PIPES = {  # выдуманные этапы воронок: [ID, название]; SQL — с «Offer consideration»
+    "3": (10521326, [[84300010, "Negotiations"], [84300011, "Paused"], [84300012, "Offer consideration"], [84300013, "Registration"],
                      [84327810, "Integration process"], [84381634, "1st payment"], [142, "Successfully"], [143, "Закрыто и не реализовано"]]),
-    "5": (10598590, [[83800010, "Первичный контакт"], [83800011, "Переговоры"], [83822814, "Verification"],
+    "5": (10598590, [[83800009, "New lead"], [83800010, "Negotiations"], [83800011, "Paused"], [83800012, "Offer consideration"], [83822814, "Verification"],
                      [83822818, "Integration process"], [83574378, "1st payment"], [142, "Successfully"], [143, "Закрыто и не реализовано"]]),
 }
 
@@ -150,7 +150,7 @@ def demo_amo():  # noqa: C901
     events, people, pipelines = [], {}, {}
     for seq, (pid, sts) in DEMO_PIPES.items():
         ids = [x[0] for x in sts]
-        i0 = [x[1] for x in sts].index("Переговоры")
+        i0 = [x[1] for x in sts].index("Offer consideration")
         pipelines[str(pid)] = {"statuses": sts, "sql_from": ids[i0], "sql": [x for x in ids[i0:] if x != 143]}
         events += demo_amo_seq(t, seq, pid, ids, i0, people)
     events.sort(key=lambda e: e[1])
