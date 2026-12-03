@@ -545,21 +545,29 @@ def build_tg(cfg, rows, meta, merges, touch, tg):
         ref = c.get("click_at") or when
         if ref and ref[:10] < since:
             continue  # клик раньше, чем есть данные Sendsay
-        iss = re.match(r"\d+", c.get("issue_id") or "")
-        key = issue_letter.get(iss.group(0)) if iss else None
-        if key is None:
-            for e in c.get("emails", []):
-                before = [k for t, k in clicks.get(e, []) if not when or t <= when]
-                if before:
-                    key = before[-1]
-                    break
+        key = None
+        for fld in ("issue_id", "letter_id"):  # «ID рассылки» / «ID письма» -> выпуск Sendsay
+            iss = re.match(r"\d+", c.get(fld) or "")
+            if iss and iss.group(0) in issue_letter:
+                key = issue_letter[iss.group(0)]
+                break
+        click = c.get("click_at") or ""
+        # Время клика: из поля сделки, иначе последний клик человека на Telegram до сообщения (Sendsay).
+        cand = [(t, k) for e in c.get("emails", []) for t, k in clicks.get(e, []) if not when or t <= when]
+        if cand:
+            same = [x for x in cand if x[1] == key] if key else cand
+            t, k = max(same or cand)
+            key = key or k
+            click = click or t
+        if click and click[:10] < since:
+            continue
         lag = None
-        if c.get("click_at") and c.get("msg_at"):
-            lag = (dt_(c["msg_at"]) - dt_(c["click_at"])).total_seconds() / 3600
+        if click and when:
+            lag = (dt_(when) - dt_(click)).total_seconds() / 3600
         convs.append({"lead": c["lead"], "p": c.get("p") or "other", "pipeline": c.get("pipeline", ""), "status": c.get("status", ""),
                       "letter_key": key, "letter": letters[key]["label"] if key else (c.get("letter") or f"письмо {c.get('letter_id') or '?'}"),
                       "scenario": letters[key]["scenario"] if key else "", "chain": key is not None,
-                      "click": c.get("click_at") or "", "at": when, "lag_h": round(lag, 1) if lag is not None else None,
+                      "click": click, "at": when, "lag_h": round(lag, 1) if lag is not None else None,
                       "emails": c.get("emails", [])})
     conv_emails = {e for c in convs for e in c["emails"]}
 

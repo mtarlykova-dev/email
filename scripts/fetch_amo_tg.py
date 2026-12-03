@@ -30,14 +30,17 @@ from fetch_amo import AmoError, chunks, get  # noqa: E402
 OUT_FILE = ROOT / "data" / "amo_tg.json"
 MSK = dt.timezone(dt.timedelta(hours=3))
 
-# Поля сделки, которые заполняет сценарий: ключ -> фрагмент названия поля в amo.
+# Поля сделки, которые заполняет сценарий (группа «Email Конверсии» в amo): ключ -> варианты названия.
+# Сравниваются через skel(): регистр и русские/латинские буквы не важны. Из нескольких подходящих
+# берётся поле с ID ближе всего к флагу (поля группы созданы вместе с ним).
 FIELD_HINTS = {
-    "letter_id": "id письма",  # фрагменты сравниваются через skel(): регистр и русские/латинские буквы не важны
-    "letter": "письмо и цепочка",
-    "issue_id": "id выпуска",
-    "click_at": "дата клика",
-    "msg_at": "дата сообщения",
+    "letter_id": ["id письма"],
+    "issue_id": ["id рассылки", "id выпуска"],
+    "msg_at": ["дата email-конверс", "дата сообщения"],
+    "click_at": ["дата клика"],
+    "letter": ["письмо и цепочка"],
 }
+OPTIONAL = {"click_at", "letter"}  # в amo их нет — время клика берём из Sendsay
 
 
 def ts_str(v):
@@ -124,14 +127,14 @@ def main():  # noqa: C901
     if flag_id not in fields:
         print(f"::warning::Поля {flag_id} («Email-конверсия») нет в сделках amo")
     fid = {k: int(v) for k, v in (tc.get("fields") or {}).items() if str(v).isdigit()}
-    for key, hint in FIELD_HINTS.items():
+    for key, hints in FIELD_HINTS.items():
         if key in fid:
             continue
-        hit = [i for i, n in fields.items() if i != flag_id and skel(hint) in skel(n) and ("email" in skel(n) or skel("конверс") in skel(n))]
+        hit = sorted((i for i, n in fields.items() if i != flag_id and any(skel(h) in skel(n) for h in hints)), key=lambda i: abs(i - flag_id))
         if hit:
             fid[key] = hit[0]
-        else:
-            print(f"::warning::Не нашла поле сделки «Email-конверсия: {hint}» — задайте ID в config.json → tg_conv.fields.{key}")
+        elif key not in OPTIONAL:
+            print(f"::warning::Не нашла поле сделки «{hints[0]}» — задайте ID в config.json → tg_conv.fields.{key}")
     print("Поля сделки: флаг " + str(flag_id) + "; " + ", ".join(f"{k}={v} «{fields.get(v, '?')}»" for k, v in fid.items()))
 
     # --- 1. Сделки, где флаг менялся (события поля) -----------------------------------------------
