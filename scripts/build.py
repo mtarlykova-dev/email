@@ -457,22 +457,13 @@ def build_crm(cfg, tab_key, crm, rows, merges, touch, amo, tg_conv=None):  # noq
         if any(a < dt_(t) <= a + dt.timedelta(days=win) and is_conv(s_) for t, s_, _l in ev.get(email, [])):
             nc_conv += 1
 
-    # Telegram -> SQL: после клика на Telegram в письме цепочки за window_days сделка дошла до SQL.
-    # Засчитывается письму последнего клика на Telegram до смены этапа (как на пути через сайт).
-    for v in tg_clicks.values():
-        v.sort()
+    # Telegram -> SQL считается только у сделок с флагом «Email-конверсия» (написали из рассылки):
+    # после клика на Telegram за window_days эта сделка дошла до SQL.
+    ev_lead = {}
+    for e in (amo or {}).get("events", []):
+        if len(e) <= 4 or int(e[4]) == pid:
+            ev_lead.setdefault(int(e[3]), set()).add((e[1], str(e[2])))
     tg_sql, tg_sql_lags = {}, []
-    for email, cl in tg_clicks.items():
-        for t, sid, lead in ev.get(email, []):
-            te = dt_(t)
-            before = [c for c in cl if dt_(c[0]) < te <= dt_(c[0]) + dt.timedelta(days=win)]
-            if before and is_conv(sid):
-                c = before[-1]
-                tg_sql[email] = {"lead": lead, "status": stage_name.get(sid) or dict(statuses).get(sid, sid), "at": t,
-                                 "click": c[0], "letter": letters[c[1]]["label"]}
-                letters[c[1]]["tg_sql"] += 1
-                tg_sql_lags.append((te - dt_(c[0])).total_seconds() / 86400)
-                break
 
     # Telegram: конверсии (флаг «Email-конверсия») по письмам этой цепочки в сделках этой воронки.
     tg_deals, tg_lags, tg_other = [], [], 0
@@ -486,7 +477,18 @@ def build_crm(cfg, tab_key, crm, rows, merges, touch, amo, tg_conv=None):  # noq
         letters[lk]["tg_conv"] += 1
         if c.get("lag_h") is not None:
             tg_lags.append(c["lag_h"])
-        sq = next((tg_sql[e] for e in c.get("emails", []) if e in tg_sql), None)
+        sq = None
+        start = c.get("click") or c.get("at") or ""
+        if start:
+            t0 = dt_(start)
+            hits = sorted((t, sid) for t, sid in ev_lead.get(int(c["lead"]), ()) if is_conv(sid) and t0 < dt_(t) <= t0 + dt.timedelta(days=win))
+            if hits:
+                t, sid = hits[0]
+                sq = {"lead": c["lead"], "status": stage_name.get(sid) or dict(statuses).get(sid, sid), "at": t,
+                      "click": start, "letter": letters[lk]["label"]}
+                tg_sql[c["lead"]] = sq
+                letters[lk]["tg_sql"] += 1
+                tg_sql_lags.append((dt_(t) - t0).total_seconds() / 86400)
         tg_deals.append({"lead": c["lead"], "status": c.get("status", ""), "letter": letters[lk]["label"],
                          "click": c.get("click", ""), "at": c.get("at", ""), "lag_h": c.get("lag_h"),
                          "sql": sq["status"] if sq else "", "sql_at": sq["at"] if sq else ""})
@@ -503,7 +505,7 @@ def build_crm(cfg, tab_key, crm, rows, merges, touch, amo, tg_conv=None):  # noq
         "tg": {"clickers": len(tg_clicks), "conv": len(tg_deals), "other_pipe": tg_other, "open": tg_open,
                "lag_median_h": tg_lags[len(tg_lags) // 2] if tg_lags else None,
                "deals": sorted(tg_deals, key=lambda d: d["at"], reverse=True),
-               "sql": len(tg_sql), "sql_wrote": sum(1 for d in tg_deals if d["sql"]),
+               "sql": len(tg_sql),
                "sql_lag_median": round(sorted(tg_sql_lags)[len(tg_sql_lags) // 2], 1) if tg_sql_lags else None,
                "sql_deals": sorted(tg_sql.values(), key=lambda d: d["at"], reverse=True)},
         "letters": sorted([dict({k: v for k, v in l.items() if k not in ("recipients", "openers", "clickers", "tg_clickers")},

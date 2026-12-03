@@ -1156,7 +1156,7 @@ tbody tr:hover td { background: #fafcf7; }
     $("crp-chain").textContent = (C.title || "").split(" → ")[0] || C.scenario_name || "";
     const chain = esc($("crp-chain").textContent), win = C.window_days || 30, tgw = C.tg_window || 7;
     const goal = sql ? `дошла до SQL — этапа «${esc(C.sql_from)}» или любого после него` : `перешла на этап ${st.map(x => "«" + x[1] + "»").join(", ").replace(/, ([^,]*)$/, " или $1")}`;
-    $("crp-rule").textContent = `Два пути из писем цепочки ${chain}. Сайт / ЛК: человек перешёл по ссылке на сайт или в личный кабинет, и в течение ${win} дней его сделка в ${C.pipeline || "воронке"} ${goal}. MQL — у кого сделка есть, но пока на этапе до ${sql ? "«" + esc(C.sql_from) + "»" : "SQL"}. Telegram: человек нажал ссылку на Telegram Personal, в течение ${tgw} дней написал менеджеру (MQL — это фиксирует сценарий amoCRM флагом «Email-конверсия») и в течение ${win} дней после клика его сделка ${goal} (SQL). Люди сопоставляются по email контакта сделки, каждый считается один раз.`;
+    $("crp-rule").textContent = `Два пути из писем цепочки ${chain}. Сайт / ЛК: человек перешёл по ссылке на сайт или в личный кабинет, и в течение ${win} дней его сделка в ${C.pipeline || "воронке"} ${goal}. MQL — у кого сделка есть, но пока на этапе до ${sql ? "«" + esc(C.sql_from) + "»" : "SQL"}. Telegram: человек нажал ссылку на Telegram Personal, в течение ${tgw} дней написал менеджеру (MQL — это фиксирует сценарий amoCRM флагом «Email-конверсия»), и затем в течение ${win} дней после клика его сделка ${goal} (SQL). SQL через Telegram считается только у сделок с этим флагом. Люди сопоставляются по email контакта сделки, каждый считается один раз.`;
     const empty = msg => { ids.forEach(id => $(id).innerHTML = ""); $("crp-note").textContent = ""; $("crp-tg-note").textContent = ""; $("crp-kpis").innerHTML = `<p class="empty" style="grid-column:1/-1">${msg}</p>`; };
     if (!C.has_touch) return empty("Нет данных о кликах по людям из Sendsay — они появятся после следующего обновления отчёта.");
     if (!C.has_amo) return empty("Данных из amoCRM пока нет. Нужен секрет AMO_TOKEN в настройках репозитория (Settings → Secrets and variables → Actions), затем перезапустите «Обновить отчёт».");
@@ -1178,11 +1178,11 @@ tbody tr:hover td { background: #fafcf7; }
     $("crp-tg-kpis").innerHTML = [
       ["Перешли в Telegram", fmtInt(G.clickers), `${pct(G.clickers, C.recipients)} от получивших`],
       ["MQL — написали в Telegram", fmtInt(G.conv), `${pct(G.conv, G.clickers)} от перешедших, флаг «Email-конверсия»`],
-      [sql ? `SQL в ${pipe}` : `Конверсия в ${pipe}`, fmtInt(G.sql || 0), `${pct(G.sql || 0, G.clickers)} от перешедших в Telegram`],
+      [sql ? `SQL в ${pipe}` : `Конверсия в ${pipe}`, fmtInt(G.sql || 0), `${pct(G.sql || 0, G.conv)} от написавших, ${pct(G.sql || 0, G.clickers)} от перешедших`],
       ["Медиана: клик → сообщение", lagH(G.lag_median_h), `до SQL — ${G.sql_lag_median == null ? "—" : String(G.sql_lag_median).replace(".", ",") + " дн."}`],
       ["Ещё могут написать", fmtInt(G.open), `с клика прошло меньше ${tgw} дней`],
     ].map(kpi).join("");
-    $("crp-tg-note").textContent = `SQL — сделка дошла до ${sql ? "«" + C.sql_from + "»" : "целевого этапа"} или дальше в течение ${win} дней после клика на Telegram; из них написали в Telegram (флаг) — ${fmtInt(G.sql_wrote || 0)}, остальные дошли до SQL без отмеченного сообщения.` +
+    $("crp-tg-note").textContent = `Считаются только сделки, где стоит флаг «Email-конверсия»: человек написал в Telegram после клика в рассылке. SQL — такая сделка дошла до ${sql ? "«" + C.sql_from + "»" : "целевого этапа"} или дальше в течение ${win} дней после клика.` +
       (G.other_pipe ? ` Ещё ${fmtInt(G.other_pipe)} написали после клика в этой цепочке, но их сделка в другой воронке.` : "");
 
     const L = C.letters || [], two = (n, p) => `${fmtInt(n)}<small>${p}</small>`, dash = `<span class="muted">—</span>`;
@@ -1198,7 +1198,7 @@ tbody tr:hover td { background: #fafcf7; }
         `<td>${mqlOk ? fmtInt(C.mql) : "—"}</td><td>${fmtInt(C.conv)}<small>${pct(C.conv, C.clickers)}</small></td>` +
         st.map(x => `<td>${fmtInt(C.by_status[x[0]] || 0)}</td>`).join("") +
         `<td class="gs">${fmtInt(G.clickers)}</td><td>${fmtInt(G.conv)}<small>${pct(G.conv, G.clickers)}</small></td><td>${fmtInt(G.sql || 0)}<small>${pct(G.sql || 0, G.clickers)}</small></td></tr></tbody></table>` +
-      `<p class="sub" style="margin-top:8px">Под числом — доля: у «Открыли» и «Перешли» — от получивших, у MQL и SQL — от перешедших по этому пути. Человек мог получить и кликнуть несколько писем, поэтому строка «Вся цепочка» меньше суммы по письмам.${sql ? ` Этапы ${st.map(x => "«" + x[1] + "»").join(", ")} — сколько из SQL дошли до них после клика.` : ""}</p>`;
+      `<p class="sub" style="margin-top:8px">Под числом — доля: у «Открыли» и «Перешли» — от получивших, у MQL — от перешедших; у SQL на сайте — от перешедших, в Telegram — от перешедших в Telegram (SQL там только среди написавших). Человек мог получить и кликнуть несколько писем, поэтому строка «Вся цепочка» меньше суммы по письмам.${sql ? ` Этапы ${st.map(x => "«" + x[1] + "»").join(", ")} — сколько из SQL дошли до них после клика.` : ""}</p>`;
 
     const bars = [...(mqlOk ? [[`MQL — сделка до «${C.sql_from}»`, C.mql]] : []), ...(sql ? [[`SQL — «${C.sql_from}» и дальше`, C.conv]] : []), ...st.map(x => [x[1], C.by_status[x[0]] || 0])];
     $("crp-status-sub").textContent = `Из ${fmtInt(C.clickers)} перешедших на сайт: где сейчас сделка (MQL) и докуда дошла после клика за ${win} дней. Один человек может попасть в несколько строк этапов.`;

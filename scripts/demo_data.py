@@ -117,6 +117,17 @@ def demo_amo_tg():
                  "letter": "Новые тарифы на массовые выплаты с 1 числа / массовая рассылка", "issue_id": "9005.71999",
                  "click_at": (dt.datetime.now() - dt.timedelta(days=9)).strftime(fmt),
                  "msg_at": (dt.datetime.now() - dt.timedelta(days=9, hours=-2)).strftime(fmt), "flag_at": "", "emails": ["mass@example.com"]})
+    # Часть написавших дальше дошла до SQL — дописываем смены этапа в демо amo.
+    amo_p = ROOT / "data" / "amo_demo.json"
+    amo = json.load(open(amo_p, encoding="utf-8"))
+    pid = {"cap": 10598590, "crp": 10521326}
+    for c in conv:
+        if c["p"] in pid and c["msg_at"] and random.random() < .5:
+            sql_from = amo["pipelines"][str(pid[c["p"]])]["sql_from"]
+            et = dt.datetime.strptime(c["msg_at"], fmt) + dt.timedelta(days=random.uniform(.5, 12))
+            if et < dt.datetime.now():
+                amo["events"].append([c["emails"][0], et.strftime(fmt), sql_from, c["lead"], pid[c["p"]]])
+    json.dump(amo, open(amo_p, "w", encoding="utf-8"), ensure_ascii=False)
     out = ROOT / "data" / "amo_tg_demo.json"
     with open(out, "w", encoding="utf-8") as f:
         json.dump({"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
