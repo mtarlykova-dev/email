@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(__file__))
-from common import ROOT, load_config  # noqa: E402
+from common import ROOT, load_config, skel  # noqa: E402
 
 AMO_FILE = ROOT / "data" / "amo.json"
 MSK = dt.timezone(dt.timedelta(hours=3))
@@ -76,7 +76,7 @@ def main():
     days = int(cfg.get("conversions", {}).get("days", 90)) + 2
     since = dt.datetime.now(MSK) - dt.timedelta(days=days)
 
-    sql_match = [m.lower() for m in cfg.get("sql_stage_match", ["offer consideration"])]
+    sql_match = [skel(m) for m in cfg.get("sql_stage_match", ["offer consideration"])]
     events, pipelines = [], {}
     for key, tab in tabs.items():
         pid = int(tab["pipeline_id"])
@@ -88,7 +88,7 @@ def main():
         # Граница SQL: этап из config (sql_from_status) или первый по порядку, чьё название содержит sql_stage_match.
         order = sorted(sts, key=lambda st: (st.get("sort", 0), st["id"]))
         sql_from = int(tab["sql_from_status"]) if str(tab.get("sql_from_status", "")).isdigit() else next(
-            (st["id"] for st in order if any(m in (st.get("name") or "").lower() for m in sql_match)), None)
+            (st["id"] for st in order if any(m in skel(st.get("name")) for m in sql_match)), None)
         print(f"Воронка {tab.get('pipeline_name', pid)}, этапы: " + " → ".join(f"{st['name']} ({st['id']})" for st in order))
         sql_ids = []
         if sql_from is None or sql_from not in real:

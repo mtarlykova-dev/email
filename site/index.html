@@ -6,7 +6,7 @@
 <title>Email-рассылки</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root {
   color-scheme: light;
@@ -24,32 +24,11 @@
   --st-high: #d03b3b; --st-med: #ec835a; --st-low: #fab219;
   --focus: #2a78d6;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #15181c; --surface: #1c2025; --ink: #eef0f2; --ink-2: #b4bac2; --ink-3: #8a919a;
-    --line: #2d333a; --track: #262b31;
-    --f1: #184f95; --f2: #2a78d6; --f3: #86b6ef;
-    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
-    --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
-    --good: #4cc24c; --bad: #ef6b6b; --focus: #6da7ec;
-  }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #15181c; --surface: #1c2025; --ink: #eef0f2; --ink-2: #b4bac2; --ink-3: #8a919a;
-  --line: #2d333a; --track: #262b31;
-  --f1: #184f95; --f2: #2a78d6; --f3: #86b6ef;
-  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
-  --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
-  --good: #4cc24c; --bad: #ef6b6b; --focus: #6da7ec;
-}
-
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
-  font: 15px/1.5 "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 15px/1.5 "Open Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-feature-settings: "tnum" 0;
 }
 .num { font-variant-numeric: tabular-nums; }
@@ -241,6 +220,108 @@ td.camp span, td .when { font-size: 12px; color: var(--ink-3); }
 td.warn { color: var(--bad); }
 #m-table th:nth-child(-n+4), #m-table td:nth-child(-n+4) { text-align: left; }
 .mnote { margin-top: 8px; font-size: 12px; color: var(--ink-3); }
+/* ===== Стиль capitalist.net: Open Sans, фирменный зелёный, белый фон, серые карточки с крупным скруглением ===== */
+:root {
+  --bg: #ffffff; --surface: #ffffff; --card: #eff2f4; --dark: #232c34;
+  --ink: #192027; --ink-2: #4e5a66; --ink-3: #7d8893;
+  --line: #dde2e7; --track: #dfe4e9;
+  --green: #7bba1c; --green-d: #669811; --green-l: #aad658;
+  --f1: #cfe8a6; --f2: #96c83f; --f3: #4f7f0b;
+  --s1: #7bba1c; --s2: #232c34; --s3: #2f8fd8; --s4: #f2a516;
+  --s5: #9b6bd9; --s6: #8a96a3; --s7: #e5534b; --s8: #1fa89a;
+  --good: #4e8f0c; --bad: #d9473f; --focus: #669811;
+  --r-card: 34px; --r-in: 18px;
+}
+body { background: var(--bg); }
+.wrap { max-width: 1240px; padding-top: 0; }
+header.top { position: sticky; top: 0; z-index: 6; background: rgba(255,255,255,.94); backdrop-filter: blur(8px); align-items: center; padding: 14px 0; margin: 0 0 8px; border-bottom: 1px solid var(--line); }
+header.top h1 { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+header.top h1::before { content: ""; width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h16v12H4z'/%3E%3Cpath d='M4 5l8 6 8-6'/%3E%3C/svg%3E") center / 20px no-repeat; }
+header.top h1 span { color: var(--ink-3); font-weight: 600; }
+.stamp { font-size: 13px; color: var(--ink-3); }
+h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; margin: 0 0 8px; }
+.sub { font-size: 14px; color: var(--ink-2); max-width: 980px; }
+a { color: var(--green-d); }
+
+/* Вкладки — как кнопки Sign in / Sign up */
+.tabs { gap: 8px; border-bottom: 0; margin-top: 22px; padding-bottom: 2px; }
+.tabs button { font-size: 14px; color: var(--green-d); padding: 10px 20px; margin: 0; border: 1px solid var(--green); border-radius: 8px; background: #fff; transition: background .15s, color .15s; }
+.tabs button:hover { background: #f3f9ea; }
+.tabs button[aria-selected="true"] { background: var(--green); color: #fff; font-weight: 600; border-color: var(--green); }
+
+/* Фильтры */
+.filters { border: 0; margin-top: 12px; padding: 10px 0; background: rgba(255,255,255,.94); top: 69px; }
+.seg { background: var(--card); border-radius: 10px; padding: 3px; }
+.seg button { border-radius: 8px; padding: 6px 13px; color: var(--ink-2); }
+.seg button[aria-pressed="true"] { background: var(--green); color: #fff; box-shadow: none; }
+select { border-radius: 8px; border-color: var(--line); }
+
+/* Блоки — серые карточки */
+.wrap section:not(.lock), #alerts:not(:empty), .alerts-ok { background: var(--card); border-radius: var(--r-card); padding: 40px; margin-top: 16px; }
+.wrap section:not(.lock) section { padding: 0; background: none; border-radius: 0; margin-top: 32px; }
+#alerts .alerts { margin-top: 0; }
+.alerts-ok { padding: 22px 40px; }
+.alert { border-color: var(--line); }
+@media (max-width: 640px) {
+  .wrap section:not(.lock), #alerts:not(:empty), .alerts-ok { padding: 24px 18px; border-radius: 24px; }
+  h2 { font-size: 21px; }
+  .filters { top: 0; }
+  header.top { position: static; }
+  header.top h1 { font-size: 18px; flex-wrap: wrap; gap: 0 10px; }
+  header.top h1::before { width: 34px; height: 34px; background-size: 17px; }
+  header.top h1 span { flex-basis: 100%; padding-left: 44px; margin-top: -6px; font-size: 14px; }
+  .kpis, .ckpis { row-gap: 8px !important; gap: 8px; }
+  .kpis .kpi, .ckpis > div { padding: 14px 16px !important; }
+  .kpi .v { font-size: 26px; }
+  .tabs button { padding: 9px 14px; }
+}
+
+/* KPI — белые плашки */
+.kpis, .ckpis { gap: 10px; margin-top: 20px; }
+.kpis .kpi, .ckpis > div { background: #fff; border-radius: var(--r-in); padding: 18px 20px !important; border-left: 0 !important; }
+#kpis { margin-top: 16px; }
+[role=tabpanel] > .kpis > .kpi { background: var(--card); }
+.kpi .l { font-size: 13px; color: var(--ink-2); }
+.kpi .v { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; }
+.ckpis .v { font-weight: 700; }
+.kgroup { margin: 28px 0 -8px; font-size: 14px; font-weight: 700; color: var(--ink); }
+.mnote { font-size: 12px; color: var(--ink-3); margin-top: 12px; }
+
+/* Таблицы — на белой подложке */
+.tbl-wrap { background: #fff; border-radius: var(--r-in); padding: 6px 14px; }
+.tbl-wrap:empty { display: none; }
+.tbl-wrap .sub { padding: 0 0 8px; margin: 0; }
+th { font-weight: 600; color: var(--ink-2); }
+th, td { border-bottom-color: #e9edf0; padding: 10px 10px; }
+tr:last-child td { border-bottom: 0; }
+tr.grp td { background: #f6f8f9; }
+tbody tr:hover td { background: #fafcf7; }
+
+/* Цепочки */
+.scenario, .ccard { background: #fff; border-radius: var(--r-in); padding: 20px 22px; margin-top: 14px; }
+.sc-head { border-bottom-width: 3px; }
+.tag { background: var(--card); border-radius: 6px; }
+.letter + .letter { border-left-color: #e4e8ec; }
+.legend i { border-radius: 3px; }
+
+/* Сплиты, бары */
+.split { background: #fff; border-radius: var(--r-in); padding: 16px 20px; }
+.split .track, .funnel .bar, td .mini { border-radius: 99px; }
+.split .track b, .funnel .bar b, td .mini b { border-radius: 99px; }
+.funnel .bar { height: 8px; }
+
+/* Кнопки и загрузка */
+.btn, .lock button[type=submit] { background: var(--green); color: #fff; border-radius: 8px; padding: 10px 18px; font-weight: 600; }
+.btn:hover, .lock button[type=submit]:hover { background: var(--green-d); }
+.btn.ghost { background: #fff; color: var(--green-d); box-shadow: inset 0 0 0 1px var(--green); }
+.drop { background: #fff; border-color: #c9d1d8; border-radius: var(--r-in); }
+.drop.over { border-color: var(--green); background: #f3f9ea; }
+.more { color: var(--green-d); }
+.lock { background: var(--card); border: 0; border-radius: var(--r-card); padding: 36px; margin-top: 40px; }
+.lock input[type=password] { background: #fff; border-color: var(--line); }
+.tip { border-radius: 12px; border-color: var(--line); box-shadow: 0 10px 30px rgba(25,32,39,.12); }
+#crp-letters td.gs, #crp-letters th.gs { border-left-color: #e9edf0; }
+.foot { margin-top: 40px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
