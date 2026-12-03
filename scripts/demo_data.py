@@ -136,37 +136,60 @@ CAMPAIGN_SUBJECTS = [
 ]
 
 
+DEMO_PIPES = {  # выдуманные этапы воронок: [ID, название]; SQL — с «Offer consideration»
+    "3": (10521326, [[84300010, "Negotiations"], [84300011, "Paused"], [84300012, "Offer consideration"], [84300013, "Registration"],
+                     [84327810, "Integration process"], [84381634, "1st payment"], [142, "Successfully"], [143, "Закрыто и не реализовано"]]),
+    "5": (10598590, [[83800009, "New lead"], [83800010, "Negotiations"], [83800011, "Paused"], [83800012, "Offer consideration"], [83822814, "Verification"],
+                     [83822818, "Integration process"], [83574378, "1st payment"], [142, "Successfully"], [143, "Закрыто и не реализовано"]]),
+}
+
+
 def demo_amo():  # noqa: C901
-    """Выдуманные смены этапов в amo (data/amo_demo.json) для вкладки «Welcome CardsPro → CRP»."""
+    """Выдуманные этапы, смены этапов и сделки кликнувших в amo (data/amo_demo.json) для вкладок CRP и CAP."""
     t = json.load(open(ROOT / "data" / "touch_demo.json", encoding="utf-8"))
-    events = []
-    for seq, pid, sts in (("3", 10521326, [84381634, 84381634, 84327810, 142]), ("5", 10598590, [83822814, 83822814, 83574378, 142])):
-        events += demo_amo_seq(t, seq, pid, sts)
+    events, people, pipelines = [], {}, {}
+    for seq, (pid, sts) in DEMO_PIPES.items():
+        ids = [x[0] for x in sts]
+        i0 = [x[1] for x in sts].index("Offer consideration")
+        pipelines[str(pid)] = {"statuses": sts, "sql_from": ids[i0], "sql": [x for x in ids[i0:] if x != 143]}
+        events += demo_amo_seq(t, seq, pid, ids, i0, people)
     events.sort(key=lambda e: e[1])
     out = ROOT / "data" / "amo_demo.json"
     with open(out, "w", encoding="utf-8") as f:
-        json.dump({"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "events": events}, f)
-    print(f"Демо amo: {out} ({len(events)} смен этапа)")
+        json.dump({"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "events": events,
+                   "pipelines": pipelines, "people": people}, f, ensure_ascii=False)
+    print(f"Демо amo: {out} ({len(events)} смен этапа, кликнувших {len(people)})")
 
 
-def demo_amo_seq(t, seq, pid, sts):
+def demo_amo_seq(t, seq, pid, ids, i0, people):
     seq3 = {iid for iid, v in t["issues"].items() if v[0] == seq}
     fmt = "%Y-%m-%d %H:%M"
     events = []
     clicked = {}
     for email, iid, ct, dest in t["click"]:
-        if iid in seq3 and dest == "site":
-            clicked.setdefault(email, ct)
-    for email, ct in clicked.items():
-        if random.random() < .45:
+        if iid in seq3 and dest in ("site", "tg"):
+            clicked.setdefault(email, (ct, dest))
+    for email, (ct, dest) in clicked.items():
+        r, lead = random.random(), random.randint(30000000, 39999999)
+        if r < .12:
+            people.setdefault(email, [])  # нет сделки
+            continue
+        stage = random.choice(ids[:i0])  # MQL
+        if dest == "site" and r < .42:
             et = dt.datetime.strptime(ct, fmt) + dt.timedelta(days=random.uniform(.2, 40))
             if et < dt.datetime.now():
-                events.append([email, et.strftime(fmt), random.choice(sts), random.randint(30000000, 39999999), pid])
+                path = ids[i0:i0 + random.randint(1, len(ids) - i0 - 1)]
+                for k, sid in enumerate(path):
+                    events.append([email, (et + dt.timedelta(days=k * 2)).strftime(fmt), sid, lead, pid])
+                stage = path[-1] if random.random() < .85 else 143
+        elif r < .5:
+            stage = random.choice(ids[i0:-1])  # уже был SQL до клика
+        people.setdefault(email, []).append([lead, pid, stage])
     for email, iid, dtt in t["deliv"]:
         if iid in seq3 and email not in clicked and random.random() < .04:
             et = dt.datetime.strptime(dtt, fmt) + dt.timedelta(days=random.uniform(1, 20))
             if et < dt.datetime.now():
-                events.append([email, et.strftime(fmt), sts[0], random.randint(30000000, 39999999), pid])
+                events.append([email, et.strftime(fmt), ids[i0], random.randint(30000000, 39999999), pid])
     return events
 
 

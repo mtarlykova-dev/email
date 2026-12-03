@@ -311,25 +311,36 @@ def build_conversions(cfg, rows, meta, merges, touch, password):
     return out
 
 
-def build_crm_tabs(cfg, rows, merges, touch, amo):
+def build_crm_tabs(cfg, rows, merges, touch, amo, tg_conv=None):
     tabs = {k: v for k, v in (cfg.get("crm_tabs") or {}).items() if not k.startswith("_")}
-    return {k: dict(build_crm(cfg, t, rows, merges, touch, amo), title=t.get("title", k)) for k, t in tabs.items()}
+    return {k: dict(build_crm(cfg, k, t, rows, merges, touch, amo, tg_conv), title=t.get("title", k)) for k, t in tabs.items()}
 
 
-def build_crm(cfg, crm, rows, merges, touch, amo):
-    """Вкладка «цепочка → воронка amo»: переход на сайт/ЛК из письма цепочки -> смена этапа сделки.
+def build_crm(cfg, tab_key, crm, rows, merges, touch, amo, tg_conv=None):  # noqa: C901
+    """Вкладка «цепочка → воронка amo».
 
-    Конверсия: после перехода по ссылке на сайт или ЛК (не Telegram) из любого письма цепочки
-    в течение window_days сделка человека перешла на один из целевых этапов. Засчитывается первому
-    такому событию, письмо — последнее, по которому был переход до него. В отчёт идут только агрегаты.
+    Сайт / ЛК: после перехода по ссылке на сайт или ЛК из любого письма цепочки в течение window_days
+    сделка человека в воронке дошла до SQL — этапа «Offer consideration» или любого после него (если этап
+    не найден — до целевых этапов statuses, как раньше). Засчитывается первому такому событию,
+    письмо — последнее, по которому был переход до него.
+    MQL — кликнувшие на сайт, у кого сделка в воронке есть, но сейчас она на этапе до SQL.
+    Telegram: клик на Telegram в письме цепочки -> флаг «Email-конверсия» в сделке этой воронки
+    (его ставит сценарий amoCRM, данные — build_tg).
+    В отчёт идут только агрегаты и номера сделок.
     """
     pid = int(crm.get("pipeline_id") or 0)
     seq0 = str(crm.get("scenario", "3"))
     win = int(crm.get("window_days", 30))
     dests = set(crm.get("click_dest", ["site"]))
     statuses = [[str(k), v] for k, v in (crm.get("statuses") or {}).items()]
+    pinfo = ((amo or {}).get("pipelines") or {}).get(str(pid)) or {}
+    sql_ids = {str(x) for x in pinfo.get("sql") or []}
+    stage_name = {str(i): n for i, n in pinfo.get("statuses") or []}
     out = {"scenario": seq0, "window_days": win, "statuses": statuses, "has_touch": bool(touch), "has_amo": bool(amo),
-           "pipeline": crm.get("pipeline_name", ""), "scenario_name": ((cfg.get("scenarios") or {}).get(seq0) or {}).get("name", "")}
+           "pipeline": crm.get("pipeline_name", ""), "scenario_name": ((cfg.get("scenarios") or {}).get(seq0) or {}).get("name", ""),
+           "sql_from": stage_name.get(str(pinfo.get("sql_from")), "") if sql_ids else "",
+           "stages": [n for _i, n in pinfo.get("statuses") or []], "has_people": "people" in (amo or {}),
+           "tg_window": int((cfg.get("tg_conv") or {}).get("window_days", 7))}
     if not touch:
         return out
     by_name = {(r["seq"], r["name"], r["subject"]): (r["letter"], r["lang"], r["step"]) for r in rows}
@@ -343,17 +354,26 @@ def build_crm(cfg, crm, rows, merges, touch, amo):
             or (f"?:{name or subj}", detect_lang(subj, name), 0)
         letter_of[iid] = hit[0]
         letters.setdefault(hit[0], {"key": hit[0], "label": labels.get((seq, hit[0]), f"Письмо «{subj or name}»"),
-                                    "lang": hit[1], "step": hit[2], "recipients": set(), "clickers": set(), "conv": 0,
-                                    "by_status": {}})
-    first_deliv, clicks = {}, {}
+                                    "lang": hit[1], "step": hit[2], "recipients": set(), "openers": set(), "clickers": set(),
+                                    "tg_clickers": set(), "conv": 0, "mql": 0, "tg_conv": 0, "by_status": {}})
+    first_deliv, clicks, tg_clicks, openers = {}, {}, {}, set()
     for email, iid, t in touch["deliv"]:
         if iid in letter_of:
             letters[letter_of[iid]]["recipients"].add(email)
             first_deliv[email] = min(first_deliv.get(email, t), t)
+    for email, iid, _t in touch.get("read", []):
+        if iid in letter_of:
+            letters[letter_of[iid]]["openers"].add(email)
+            openers.add(email)
     for email, iid, t, dest in touch["click"]:
-        if iid in letter_of and dest in dests:
+        if iid not in letter_of:
+            continue
+        if dest in dests:
             letters[letter_of[iid]]["clickers"].add(email)
             clicks.setdefault(email, []).append((t, letter_of[iid]))
+        elif dest == "tg":
+            letters[letter_of[iid]]["tg_clickers"].add(email)
+            tg_clicks.setdefault(email, []).append((t, letter_of[iid]))
     for v in clicks.values():
         v.sort()
 
@@ -369,30 +389,64 @@ def build_crm(cfg, crm, rows, merges, touch, amo):
         ev.setdefault(email, []).append((t, str(sid), lead))
     for v in ev.values():
         v.sort()
+    targets = {k for k, _ in statuses}
+    is_conv = (lambda sid: sid in sql_ids) if sql_ids else (lambda sid: sid in targets)
+    # Текущие сделки кликнувших в этой воронке: email -> [этап, …]
+    cur = {e: [str(x[2]) for x in v if int(x[1]) == pid] for e, v in ((amo or {}).get("people") or {}).items()}
 
     by_status = {k: 0 for k, _ in statuses}
-    lags, weeks, conv_total, deals = [], {}, 0, []
+    lags, weeks, conv_total, deals, converted = [], {}, 0, [], set()
     for email, cl in clicks.items():
         first = dt_(cl[0][0])
         wk = (first - dt.timedelta(days=first.weekday())).date().isoformat()
-        w = weeks.setdefault(wk, {"week": wk, "clickers": 0, "conv": 0, "open": 0})
+        w = weeks.setdefault(wk, {"week": wk, "clickers": 0, "mql": 0, "conv": 0, "open": 0})
         w["clickers"] += 1
         if now < first + dt.timedelta(days=win):
-            w["open"] += 1  # окно 30 дней ещё не закрылось
+            w["open"] += 1  # окно ещё не закрылось
+        hit, reached = None, set()
         for t, sid, lead in ev.get(email, []):
             te = dt_(t)
             before = [c for c in cl if dt_(c[0]) < te <= dt_(c[0]) + dt.timedelta(days=win)]
-            if before:
-                c = before[-1]
-                conv_total += 1
-                letters[c[1]]["conv"] += 1
-                letters[c[1]]["by_status"][sid] = letters[c[1]]["by_status"].get(sid, 0) + 1
-                by_status[sid] = by_status.get(sid, 0) + 1
-                lags.append((te - dt_(c[0])).total_seconds() / 86400)
-                w["conv"] += 1
-                # Номер сделки — чтобы открыть её в amo; адресов в отчёте нет.
-                deals.append({"lead": lead, "letter": letters[c[1]]["label"], "click": c[0], "status": sid, "at": t})
-                break
+            if not before:
+                continue
+            if is_conv(sid) and hit is None:
+                hit = (t, sid, lead, before[-1])
+            if sid in targets:
+                reached.add(sid)
+        if hit:
+            t, sid, lead, c = hit
+            te = dt_(t)
+            converted.add(email)
+            conv_total += 1
+            letters[c[1]]["conv"] += 1
+            for x in reached:
+                letters[c[1]]["by_status"][x] = letters[c[1]]["by_status"].get(x, 0) + 1
+                by_status[x] = by_status.get(x, 0) + 1
+            lags.append((te - dt_(c[0])).total_seconds() / 86400)
+            w["conv"] += 1
+            # Номер сделки — чтобы открыть её в amo; адресов в отчёте нет.
+            deals.append({"lead": lead, "letter": letters[c[1]]["label"], "click": c[0], "status": stage_name.get(sid) or dict(statuses).get(sid, sid),
+                          "reached": [dict(statuses)[x] for x in by_status if x in reached], "at": t})
+
+    # MQL: кликнули на сайт, сделка в воронке есть, сейчас на этапе до SQL, до SQL после клика не дошли.
+    mql, sql_before, no_deal = set(), set(), 0
+    if sql_ids and out["has_people"]:
+        for email in clicks:
+            if email in converted:
+                continue
+            st = cur.get(email) or []
+            if not st:
+                no_deal += 1
+            elif any(x in sql_ids for x in st):
+                sql_before.add(email)
+            elif any(x != "143" for x in st):
+                mql.add(email)
+        for l in letters.values():
+            l["mql"] = len(l["clickers"] & mql)
+        for email in mql:
+            first = dt_(clicks[email][0][0])
+            weeks[(first - dt.timedelta(days=first.weekday())).date().isoformat()]["mql"] += 1
+
     # Для сравнения: получили письма, но на сайт не переходили — сколько дошли до этапа за то же окно от первого письма.
     nc_people = nc_conv = 0
     for email, t0 in first_deliv.items():
@@ -400,16 +454,39 @@ def build_crm(cfg, crm, rows, merges, touch, amo):
             continue
         nc_people += 1
         a = dt_(t0)
-        if any(a < dt_(t) <= a + dt.timedelta(days=win) for t, _s, _l in ev.get(email, [])):
+        if any(a < dt_(t) <= a + dt.timedelta(days=win) and is_conv(s_) for t, s_, _l in ev.get(email, [])):
             nc_conv += 1
+
+    # Telegram: конверсии (флаг «Email-конверсия») по письмам этой цепочки в сделках этой воронки.
+    tg_deals, tg_lags, tg_other = [], [], 0
+    for c in tg_conv or []:
+        seq, _, lk = (c.get("letter_key") or "").partition("|")
+        if seq != seq0 or lk not in letters:
+            continue
+        if c["p"] != tab_key:
+            tg_other += 1  # написал, но сделка в другой воронке
+            continue
+        letters[lk]["tg_conv"] += 1
+        if c.get("lag_h") is not None:
+            tg_lags.append(c["lag_h"])
+        tg_deals.append({"lead": c["lead"], "status": c.get("status", ""), "letter": letters[lk]["label"],
+                         "click": c.get("click", ""), "at": c.get("at", ""), "lag_h": c.get("lag_h")})
+    tg_open = sum(1 for e, cl in tg_clicks.items() if now < dt_(max(cl)[0]) + dt.timedelta(days=out["tg_window"]))
     lags.sort()
+    tg_lags.sort()
     out.update({
         "since": touch["since"], "touch_at": touch["generated_at"], "amo_at": (amo or {}).get("generated_at"),
-        "recipients": len(first_deliv), "clickers": len(clicks), "conv": conv_total,
+        "recipients": len(first_deliv), "openers": len(openers & set(first_deliv)), "clickers": len(clicks), "conv": conv_total,
+        "mql": len(mql), "sql_before": len(sql_before), "no_deal": no_deal,
         "lag_median": round(lags[len(lags) // 2], 1) if lags else None,
         "by_status": by_status, "no_click": {"people": nc_people, "conv": nc_conv},
         "amo_matched": sum(1 for e in ev if e in first_deliv),
-        "letters": sorted([dict(v, recipients=len(v["recipients"]), clickers=len(v["clickers"])) for v in letters.values()],
+        "tg": {"clickers": len(tg_clicks), "conv": len(tg_deals), "other_pipe": tg_other, "open": tg_open,
+               "lag_median_h": tg_lags[len(tg_lags) // 2] if tg_lags else None,
+               "deals": sorted(tg_deals, key=lambda d: d["at"], reverse=True)},
+        "letters": sorted([dict({k: v for k, v in l.items() if k not in ("recipients", "openers", "clickers", "tg_clickers")},
+                                recipients=len(l["recipients"]), openers=len(l["openers"]), clickers=len(l["clickers"]),
+                                tg_clickers=len(l["tg_clickers"])) for l in letters.values()],
                           key=lambda x: (x["lang"], x["step"])),
         "weeks": sorted(weeks.values(), key=lambda x: x["week"]),
         "deals": sorted(deals, key=lambda d: d["at"], reverse=True),
@@ -419,7 +496,7 @@ def build_crm(cfg, crm, rows, merges, touch, amo):
 
 
 def build_tg(cfg, rows, meta, merges, touch, tg):
-    """Вкладки «Telegram → CRP» и «Telegram → CAP»: клик по ссылке на Telegram Personal в письме -> входящее в TG в сделке.
+    """Telegram на вкладках CRP и CAP: клик по ссылке на Telegram Personal в письме -> входящее в TG в сделке.
 
     Конверсии ставит сценарий amoCRM (флаг «Email-конверсия» + поля письма), здесь мы их только считаем.
     Знаменатель — люди, кликнувшие на Telegram в письмах цепочек (Sendsay), у которых в amo нашёлся контакт
@@ -544,6 +621,7 @@ def build_tg(cfg, rows, meta, merges, touch, tg):
     views["all"]["by_pipe"] = {k: {"with_deal": views[k]["with_deal"], "conv": views[k]["conv"], "conv_chain": views[k]["conv_chain"]}
                                for k, _n in pipes}
     tech = [c for c in convs if c["p"] not in {k for k, _ in pipes}]
+    out["_convs"] = convs
     out.update({"since": since, "touch_at": touch["generated_at"], "amo_at": tg.get("generated_at"), "views": views,
                 "other_pipe_conv": len(tech), "amo_url": f"https://{(cfg.get('amo') or {}).get('subdomain', '')}.amocrm.ru/leads/detail/"})
     return out
@@ -705,8 +783,7 @@ def main():
                     "rate_window_days": cfg["alerts"].get("rate_window_days", 14)},
         "rows": rows,
         "campaigns": build_campaigns(cfg, camp_path),
-        "crm": build_crm_tabs(cfg, rows, merges, touch, amo),
-        "tg": build_tg(cfg, rows, meta, merges, touch, tg),
+        "crm": build_crm_tabs(cfg, rows, merges, touch, amo, build_tg(cfg, rows, meta, merges, touch, tg).get("_convs")),
         "conv": build_conversions(cfg, rows, meta, merges, touch, os.environ.get("REPORT_PASSWORD", "")),
     }
     raw = json.dumps(report, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
