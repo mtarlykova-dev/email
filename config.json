@@ -209,7 +209,7 @@
     "subdomain": "projectone"
   },
   "crm_tabs": {
-    "_help": "Вкладки «цепочка → воронка amo». Ключ — адрес вкладки (#crp). Конверсия: человек из цепочки scenario перешёл по ссылке из любого письма на сайт или ЛК (click_dest: site — домены Capitalist/CardsPro; Telegram и соцсети не считаются), и в течение window_days дней после этого его сделка в воронке pipeline_id перешла на один из этапов statuses (ID этапа -> название). Сопоставление — по email контакта сделки.",
+    "_help": "Вкладки «цепочка → воронка amo». Ключ — адрес вкладки (#crp). Сайт / ЛК: человек из цепочки scenario перешёл по ссылке из любого письма на сайт или ЛК (click_dest: site — домены Capitalist/CardsPro), и в течение window_days дней его сделка в воронке pipeline_id дошла до SQL — этапа «Переговоры» или любого после него по порядку этапов. Этап «Переговоры» ищется по названию (sql_stage_match в корне config); если не находится — укажите его ID в sql_from_status. MQL — перешедшие, у кого сделка в воронке есть, но сейчас она до «Переговоров». statuses (ID этапа -> название) — этапы, до которых SQL дошли дальше (колонки таблицы). Telegram: клик на Telegram в письме цепочки -> флаг «Email-конверсия» в сделке этой воронки (см. tg_conv). Сопоставление — по email контакта сделки.",
     "crp": {
       "title": "Welcome CardsPro → CRP",
       "scenario": "3",
@@ -223,7 +223,8 @@
         "84381634": "1st payment",
         "84327810": "Integration process",
         "142": "Successfully"
-      }
+      },
+      "sql_from_status": ""
     },
     "cap": {
       "title": "Welcome Capitalist → CAP",
@@ -239,11 +240,12 @@
         "83822818": "Integration process",
         "83574378": "1st payment",
         "142": "Successfully"
-      }
+      },
+      "sql_from_status": ""
     }
   },
   "tg_conv": {
-    "_help": "Вкладки «Telegram → CRP» (#tg-crp) и «Telegram → CAP» (#tg-cap). Конверсию ставит сценарий amoCRM по ТЗ «конверсия из писем Sendsay в „написал в Telegram Personal“»: клик по ссылке на t.me/capitalist_manager в письме, затем входящее сообщение в Telegram в сделке контакта в течение window_days дней. Отчёт читает флаг flag_field_id («Email-конверсия») и поля «Email-конверсия: ID письма / письмо и цепочка / ID выпуска / дата клика / дата сообщения» — их ID находятся по названию; если переименуете, задайте ID в fields (letter_id, letter, issue_id, click_at, msg_at). pipelines — воронки, по вкладке на каждую (ключ crp → #tg-crp; новая воронка — ещё кнопка в site/index.html, массив TG_TABS); воронка, в названии которой есть фрагмент из extra_pipelines_match, тоже учитывается при поиске сделки (как в ТЗ), но отдельной кнопки у неё нет. lookup_max — сколько кликнувших на Telegram искать в amo за один запуск.",
+    "_help": "Блок «Telegram → сообщение менеджеру» на вкладках crm_tabs (ключи pipelines совпадают с ключами вкладок: crp, cap). Конверсию ставит сценарий amoCRM по ТЗ «конверсия из писем Sendsay в „написал в Telegram Personal“»: клик по ссылке на t.me/capitalist_manager в письме, затем входящее сообщение в Telegram в сделке контакта в течение window_days дней. Отчёт читает флаг flag_field_id («Email-конверсия») и поля «Email-конверсия: ID письма / письмо и цепочка / ID выпуска / дата клика / дата сообщения» — их ID находятся по названию; если переименуете, задайте ID в fields (letter_id, letter, issue_id, click_at, msg_at). pipelines — воронки сделок, ключ = ключ вкладки в crm_tabs; воронка, в названии которой есть фрагмент из extra_pipelines_match, тоже учитывается при поиске сделки (как в ТЗ), но отдельной кнопки у неё нет. lookup_max — сколько кликнувших на Telegram искать в amo за один запуск.",
     "flag_field_id": 1011137,
     "fields": {},
     "window_days": 7,
@@ -261,5 +263,9 @@
       "техническ"
     ],
     "lookup_max": 3000
-  }
+  },
+  "sql_stage_match": [
+    "переговор",
+    "negotiat"
+  ]
 }
