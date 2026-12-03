@@ -3,7 +3,7 @@
 
 Запуск:
   python scripts/demo_data.py
-  python scripts/build.py --data data/demo.json --touch data/touch_demo.json --campaigns data/campaigns_demo.json --amo data/amo_demo.json
+  python scripts/build.py --data data/demo.json --touch data/touch_demo.json --campaigns data/campaigns_demo.json --amo data/amo_demo.json --amo-tg data/amo_tg_demo.json
   python -m http.server -d _site 8000
 """
 import datetime as dt
@@ -72,6 +72,56 @@ def main():
     demo_touches(today)
     demo_campaigns(today)
     demo_amo()
+    demo_amo_tg()
+
+
+def demo_amo_tg():
+    """Выдуманные конверсии «клик на Telegram → написал» (data/amo_tg_demo.json) для вкладки #tg."""
+    t = json.load(open(ROOT / "data" / "touch_demo.json", encoding="utf-8"))
+    fmt = "%Y-%m-%d %H:%M"
+    prod = {"5": "cap", "1": "cap", "6": "cap", "3": "crp", "8": "crp"}
+    # Больше кликов на Telegram, чтобы на вкладке было что показать.
+    for email, iid, dtt in t["deliv"]:
+        if random.random() < .07:
+            ct = dt.datetime.strptime(dtt, fmt) + dt.timedelta(minutes=random.randint(10, 900))
+            if ct < dt.datetime.now():
+                t["click"].append([email, iid, ct.strftime(fmt), "tg"])
+    with open(ROOT / "data" / "touch_demo.json", "w", encoding="utf-8") as f:
+        json.dump(t, f, ensure_ascii=False)
+    last = {}
+    for email, iid, ct, dest in t["click"]:
+        if dest == "tg" and (email not in last or ct > last[email][0]):
+            last[email] = (ct, iid)
+    clickers, conv = {}, []
+    for email, (ct, iid) in last.items():
+        r = random.random()
+        if r < .12:
+            clickers[email] = {"p": None, "why": "no_contact"}
+            continue
+        if r < .18:
+            clickers[email] = {"p": None, "why": "no_deal"}
+            continue
+        p = prod.get(t["issues"][iid][0], "cap") if random.random() < .9 else random.choice(["cap", "crp", "tech"])
+        lead = random.randint(30000000, 39999999)
+        clickers[email] = {"p": p, "lead": lead}
+        if random.random() < .42:
+            mt = dt.datetime.strptime(ct, fmt) + dt.timedelta(hours=random.choice([.05, .2, .5, 1, 3, 20, 70, 150]))
+            if mt < dt.datetime.now():
+                seq, name, subj = t["issues"][iid]
+                conv.append({"lead": lead, "p": p, "pipeline": {"cap": "CAP", "crp": "CRP", "tech": "Техническая воронка"}[p],
+                             "status": random.choice(["Verification", "Integration process", "1st payment", "Первичный контакт"]),
+                             "letter_id": str(70000 + int(iid)), "letter": f"{subj} / Сценарий {seq}", "issue_id": f"{iid}.{70000 + int(iid)}",
+                             "click_at": ct, "msg_at": mt.strftime(fmt), "flag_at": mt.strftime(fmt), "emails": [email]})
+    # Конверсия из массовой рассылки — письма нет в цепочках.
+    conv.append({"lead": 31234567, "p": "cap", "pipeline": "CAP", "status": "Verification", "letter_id": "71999",
+                 "letter": "Новые тарифы на массовые выплаты с 1 числа / массовая рассылка", "issue_id": "9005.71999",
+                 "click_at": (dt.datetime.now() - dt.timedelta(days=9)).strftime(fmt),
+                 "msg_at": (dt.datetime.now() - dt.timedelta(days=9, hours=-2)).strftime(fmt), "flag_at": "", "emails": ["mass@example.com"]})
+    out = ROOT / "data" / "amo_tg_demo.json"
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump({"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                   "pipelines": {"cap": "CAP", "crp": "CRP", "tech": "Техническая воронка"}, "conv": conv, "clickers": clickers}, f, ensure_ascii=False)
+    print(f"Демо Telegram-конверсий: {out} ({len(conv)} сделок, кликнувших {len(clickers)})")
 
 
 CAMPAIGN_SUBJECTS = [

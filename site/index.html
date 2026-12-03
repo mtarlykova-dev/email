@@ -262,6 +262,7 @@ td.warn { color: var(--bad); }
     <button type="button" role="tab" id="tab-btn-mass" aria-controls="tab-mass" data-tab="mass">Массовые рассылки</button>
     <button type="button" role="tab" id="tab-btn-crp" aria-controls="tab-crp" data-tab="crp">Welcome CardsPro → CRP</button>
     <button type="button" role="tab" id="tab-btn-cap" aria-controls="tab-crp" data-tab="cap">Welcome Capitalist → CAP</button>
+    <button type="button" role="tab" id="tab-btn-tg" aria-controls="tab-tg" data-tab="tg">Telegram → CAP / CRP</button>
   </nav>
 
   <div class="filters" id="filters" role="group" aria-label="Фильтры">
@@ -364,6 +365,40 @@ td.warn { color: var(--bad); }
     </section>
   </div>
 
+  <div id="tab-tg" role="tabpanel" aria-labelledby="tab-btn-tg" hidden>
+    <section style="margin-top:28px">
+      <div class="chart-head">
+        <div>
+          <h2>Письмо → Telegram Personal → сообщение в сделке</h2>
+        </div>
+        <div class="fgroup">Воронка <div class="seg" data-f="tgp"></div></div>
+      </div>
+      <p class="sub" id="tg-rule"></p>
+      <div class="kpis" id="tg-kpis"></div>
+      <p class="mnote" id="tg-note"></p>
+    </section>
+    <section id="tg-cmp-sec">
+      <h2>CAP и CRP</h2>
+      <p class="sub">Воронка — по последней сделке контакта (так же выбирает сценарий в amoCRM). Конверсия считается от тех, у кого нашлась сделка в этой воронке: остальных сценарий не отслеживает.</p>
+      <div class="tbl-wrap" id="tg-cmp"></div>
+    </section>
+    <section>
+      <h2>По письмам</h2>
+      <p class="sub">Конверсия засчитывается письму последнего клика на Telegram перед сообщением. «Кликнули» — уникальные люди, нажавшие в этом письме ссылку на Telegram.</p>
+      <div class="tbl-wrap" id="tg-letters"></div>
+    </section>
+    <section>
+      <h2>Сделки-конверсии</h2>
+      <p class="sub">Сделки, где сценарий amoCRM поставил флаг «Email-конверсия», со ссылкой на сделку.</p>
+      <div class="tbl-wrap" id="tg-deals"></div>
+    </section>
+    <section>
+      <h2>По неделям первого клика на Telegram</h2>
+      <p class="sub">Неделя — по первому клику человека на Telegram. Пока с последнего клика не прошло окно, человек ещё может написать.</p>
+      <div class="tbl-wrap" id="tg-weeks"></div>
+    </section>
+  </div>
+
   <div id="tab-mass" role="tabpanel" aria-labelledby="tab-btn-mass" hidden>
     <div class="kpis" id="m-kpis"></div>
     <p class="mnote" id="m-note"></p>
@@ -399,6 +434,7 @@ td.warn { color: var(--bad); }
     <p><button class="logout" id="logout" type="button" hidden>Выйти и забыть пароль на этом устройстве</button></p>
     <p>Массовые рассылки — выпуски Sendsay, отправленные не из сценария. Их открытия и клики пересчитываются за всё время при каждом обновлении. Рассылки из других сервисов (например, amo) внесены вручную и помечены в таблице.</p>
     <p>Вкладки «Welcome CardsPro → CRP» и «Welcome Capitalist → CAP» сопоставляют клики из Sendsay со сменой этапов сделок в amoCRM по email. Адреса используются только при сборке и в отчёт не попадают — в нём только итоговые числа.</p>
+    <p>Вкладка «Telegram → CAP / CRP» берёт конверсии из amoCRM: их ставит сценарий amo (флаг «Email-конверсия»), когда человек кликнул на Telegram в письме и в течение 7 дней написал в Telegram Personal. Кликнувших отчёт ищет в amo по email только при сборке; адресов в отчёте нет.</p>
     <p>Данные обновляются автоматически из Sendsay через GitHub Actions. Только агрегаты по письмам, без адресов.</p>
   </div>
 </div>
@@ -416,7 +452,7 @@ td.warn { color: var(--bad); }
     unsub:{ label: "Отписки", fmt: v => fmtPct(v, 2) },
   };
   const state = { product: "all", lang: "all", period: "30", scenario: "all", metric: "ctr",
-                  tab: ({ "#mass": "mass", "#crp": "crp", "#cap": "cap" })[location.hash] || "trig", mmetric: "ctr", msort: ["d", -1] };
+                  tab: ({ "#mass": "mass", "#crp": "crp", "#cap": "cap", "#tg": "tg" })[location.hash] || "trig", mmetric: "ctr", msort: ["d", -1], tgp: "all" };
   let R = null, colorOf = {};
 
   const nf = new Intl.NumberFormat("ru-RU");
@@ -474,6 +510,7 @@ td.warn { color: var(--bad); }
     seg("period", [["7", "7 дней"], ["30", "30 дней"], ["90", "90 дней"], ["all", "Всё время"]]);
     seg("metric", Object.entries(METRICS).map(([k, m]) => [k, m.label]));
     seg("mmetric", Object.entries(MMETRICS).map(([k, m]) => [k, m.label]));
+    seg("tgp", [["all", "Все"], ...((R.tg && R.tg.pipelines) || []).map(([k, n]) => [k, n])]);
     const sel = document.getElementById("sc-select");
     sel.innerHTML = `<option value="all">Все сценарии</option>` +
       scenarioOrder().map(s => `<option value="${esc(s)}">${esc(R.scenarios[s].name)}</option>`).join("");
@@ -1096,12 +1133,76 @@ td.warn { color: var(--bad); }
       W.map(w => `<tr><td>с ${fmtDate(w.week)}</td><td>${fmtInt(w.clickers)}</td><td>${fmtInt(w.conv)}</td><td>${pct(w.conv, w.clickers)}</td><td class="muted">${w.open ? `окно открыто у ${fmtInt(w.open)}` : ""}</td></tr>`).join("") + `</tbody></table>`;
   }
 
+  // ---------- Клик на Telegram → сообщение в сделке (вкладка #tg) ----------
+  function renderTg() {
+    const T = R.tg || {}, ids = ["tg-kpis", "tg-cmp", "tg-letters", "tg-deals", "tg-weeks"];
+    const pct = (a, b) => b ? fmtPct(a / b) : "—";
+    const P = T.pipelines || [], pname = Object.fromEntries(P), win = T.window_days || 7;
+    const lag = h => h == null ? "—" : h < 1 ? Math.max(1, Math.round(h * 60)) + " мин" : h < 48 ? String(Math.round(h * 10) / 10).replace(".", ",") + " ч" : String(Math.round(h / 24 * 10) / 10).replace(".", ",") + " дн.";
+    $("tg-rule").textContent = `Конверсия: человек нажал в письме ссылку на Telegram Personal (t.me/capitalist_manager), и в течение ${win} дней после клика в его сделке в amoCRM появилось входящее сообщение в Telegram. Её фиксирует сценарий amoCRM: ставит в сделке флаг «Email-конверсия» и записывает письмо, дату клика и дату сообщения. Клики, по которым в amo нет контакта с этим email или нет сделки в CAP, CRP или технической воронке, сценарий не отслеживает — они показаны отдельно.`;
+    const empty = msg => { ids.forEach(id => $(id).innerHTML = ""); $("tg-note").textContent = ""; $("tg-kpis").innerHTML = `<p class="empty" style="grid-column:1/-1">${msg}</p>`; };
+    if (!T.has_touch) return empty("Нет данных о кликах по людям из Sendsay — они появятся после следующего обновления отчёта.");
+    if (!T.has_amo) return empty("Данных из amoCRM пока нет. Нужен секрет AMO_TOKEN (тот же, что для вкладок CRP и CAP), затем перезапустите «Обновить отчёт».");
+    const V = (T.views || {})[state.tgp] || T.views.all, all = state.tgp === "all", pn = pname[state.tgp] || "";
+    const items = all ? [
+      ["Кликнули на Telegram", fmtInt(V.clickers), `в письмах цепочек с ${fmtDate(T.since)}`],
+      ["Есть сделка в amo", fmtInt(V.with_deal), `${pct(V.with_deal, V.clickers)} от кликнувших`],
+      ["Написали в Telegram", fmtInt(V.conv), V.conv !== V.conv_chain ? `из них по письмам цепочек ${fmtInt(V.conv_chain)}` : "флаг «Email-конверсия»"],
+      ["Конверсия", pct(V.conv_chain, V.with_deal), "написали / кликнули и есть сделка"],
+      ["Медиана: клик → сообщение", lag(V.lag_median_h), "по полям сделки"],
+      ["Ещё могут написать", fmtInt(V.open), `с клика прошло меньше ${win} дней`],
+    ] : [
+      [`Кликнули, сделка в ${esc(pn)}`, fmtInt(V.with_deal), `в письмах цепочек с ${fmtDate(T.since)}`],
+      ["Написали в Telegram", fmtInt(V.conv), V.conv !== V.conv_chain ? `из них по письмам цепочек ${fmtInt(V.conv_chain)}` : `сделки ${esc(pn)} с флагом`],
+      ["Конверсия", pct(V.conv_chain, V.with_deal), "написали / кликнули"],
+      ["Медиана: клик → сообщение", lag(V.lag_median_h), "по полям сделки"],
+      ["Ещё могут написать", fmtInt(V.open), `с клика прошло меньше ${win} дней`],
+    ];
+    $("tg-kpis").style.gridTemplateColumns = innerWidth > 900 ? `repeat(${items.length}, 1fr)` : "";
+    $("tg-kpis").innerHTML = items.map(([l, v, d]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
+    const when = s => s ? new Date(s).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+    const w = V.why || {};
+    $("tg-note").textContent = `Клики Sendsay на ${when(T.touch_at)}, сделки amo на ${when(T.amo_at)}.` +
+      (all && (w.no_contact || w.no_deal || w.unknown) ? ` Не отслеживаются: нет контакта с таким email в amo — ${fmtInt(w.no_contact)}, контакт без сделки в нужных воронках — ${fmtInt(w.no_deal)}` + (w.unknown ? `, ещё не проверены — ${fmtInt(w.unknown)}` : "") + "." : "") +
+      (all && T.other_pipe_conv ? ` Конверсий в технической воронке: ${fmtInt(T.other_pipe_conv)} (входят в «Все»).` : "");
+
+    $("tg-cmp-sec").hidden = !all;
+    if (all) {
+      const B = V.by_pipe || {};
+      $("tg-cmp").innerHTML = `<table><thead><tr><th>Воронка</th><th>Кликнули, есть сделка</th><th>Написали</th><th>Конверсия</th></tr></thead><tbody>` +
+        P.map(([k, n]) => { const b = B[k] || {}; return `<tr><td>${esc(n)}</td><td>${fmtInt(b.with_deal)}</td><td>${fmtInt(b.conv)}</td><td><b>${pct(b.conv_chain, b.with_deal)}</b></td></tr>`; }).join("") +
+        `<tr class="grp"><td>Все воронки</td><td>${fmtInt(V.with_deal)}</td><td>${fmtInt(V.conv)}</td><td>${pct(V.conv_chain, V.with_deal)}</td></tr></tbody></table>`;
+    }
+
+    const L = V.letters || [], O = V.other_letters || [];
+    const cols = all ? ["Кликнули на TG", "Есть сделка", "Написали", "Конверсия"] : [`Кликнули, сделка в ${esc(pn)}`, "Написали", "Конверсия"];
+    const row = l => `<tr><td class="camp"><b>${esc(l.label)}</b><span>${esc(l.scenario)}</span></td>` + (all ? `<td>${fmtInt(l.clickers)}</td>` : "") +
+      `<td>${fmtInt(l.with_deal)}</td><td><b>${fmtInt(l.conv)}</b></td><td>${pct(l.conv, l.with_deal)}</td></tr>`;
+    $("tg-letters").innerHTML = !L.length && !O.length ? `<p class="empty">Кликов на Telegram в письмах цепочек пока нет.</p>` :
+      `<table><thead><tr><th>Письмо</th>${cols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>` + L.map(row).join("") +
+      (O.length ? O.map(o => `<tr><td class="camp"><b>${esc(o.label)}</b><span>не из цепочек отчёта — по данным amo</span></td>${all ? "<td class=muted>—</td>" : ""}<td class="muted">—</td><td><b>${fmtInt(o.conv)}</b></td><td class="muted">—</td></tr>`).join("") : "") +
+      `<tr class="grp"><td>Итого</td>${all ? `<td>${fmtInt(V.clickers)}</td>` : ""}<td>${fmtInt(V.with_deal)}</td><td>${fmtInt(V.conv)}</td><td>${pct(V.conv_chain, V.with_deal)}</td></tr></tbody></table>` +
+      `<p class="sub" style="margin-top:8px">Человек мог кликнуть в нескольких письмах, поэтому итог меньше суммы по письмам.${O.length ? " Письма не из цепочек (например, массовые рассылки) в конверсию «Итого» не входят." : ""}</p>`;
+
+    const D = V.deals || [];
+    $("tg-deals").innerHTML = !D.length ? `<p class="empty">Конверсий пока нет.</p>` :
+      `<table><thead><tr><th>Сделка</th><th>Воронка</th><th>Этап сейчас</th><th>Письмо</th><th>Клик на TG</th><th>Сообщение</th><th>Через</th></tr></thead><tbody>` +
+      D.map(d => `<tr><td><a href="${esc(T.amo_url + d.lead)}" target="_blank" rel="noopener">#${esc(d.lead)}</a></td><td>${esc(d.pipeline)}</td><td>${esc(d.status)}</td>` +
+        `<td class="camp"><b>${esc(d.letter)}</b>${d.scenario ? `<span>${esc(d.scenario)}</span>` : ""}</td><td>${d.click ? fmtDT(d.click) : "—"}</td><td>${d.at ? fmtDT(d.at) : "—"}</td><td>${lag(d.lag_h)}</td></tr>`).join("") + `</tbody></table>`;
+    $("tg-deals").querySelectorAll("tr").forEach(tr => [...tr.children].slice(0, 4).forEach(td => td.style.textAlign = "left"));
+
+    const W = (V.weeks || []).slice().reverse();
+    $("tg-weeks").innerHTML = !W.length ? `<p class="empty">Кликов на Telegram пока нет.</p>` :
+      `<table><thead><tr><th>Неделя</th>${all ? "<th>Кликнули на TG</th>" : ""}<th>${all ? "Есть сделка" : "Кликнули, сделка в " + esc(pn)}</th><th>Написали</th><th>Конверсия</th><th></th></tr></thead><tbody>` +
+      W.map(x => `<tr><td>с ${fmtDate(x.week)}</td>${all ? `<td>${fmtInt(x.clickers)}</td>` : ""}<td>${fmtInt(x.with_deal)}</td><td>${fmtInt(x.conv)}</td><td>${pct(x.conv, x.with_deal)}</td><td class="muted">${x.open ? `ещё могут написать ${fmtInt(x.open)}` : ""}</td></tr>`).join("") + `</tbody></table>`;
+  }
+
   // ---------- Вкладки ----------
   function setTab(t) {
     state.tab = t;
     document.querySelectorAll(".tabs [role=tab]").forEach(b => { b.setAttribute("aria-selected", b.dataset.tab === t); b.tabIndex = b.dataset.tab === t ? 0 : -1; });
-    $("tab-trig").hidden = t !== "trig"; $("tab-mass").hidden = t !== "mass"; $("tab-crp").hidden = !CRM_TABS.includes(t);
-    $("fg-sc").hidden = t !== "trig"; $("filters").hidden = CRM_TABS.includes(t);
+    $("tab-trig").hidden = t !== "trig"; $("tab-mass").hidden = t !== "mass"; $("tab-crp").hidden = !CRM_TABS.includes(t); $("tab-tg").hidden = t !== "tg";
+    $("fg-sc").hidden = t !== "trig"; $("filters").hidden = CRM_TABS.includes(t) || t === "tg";
     try { history.replaceState(null, "", t === "trig" ? location.pathname + location.search : "#" + t); } catch (_) {}
     render();
   }
@@ -1110,7 +1211,7 @@ td.warn { color: var(--bad); }
     tl.onclick = e => { const b = e.target.closest("[role=tab]"); if (b) setTab(b.dataset.tab); };
     tl.onkeydown = e => {
       if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-      const order = ["trig", "mass", ...CRM_TABS], i = order.indexOf(state.tab);
+      const order = ["trig", "mass", ...CRM_TABS, "tg"], i = order.indexOf(state.tab);
       const t = order[(i + (e.key === "ArrowRight" ? 1 : order.length - 1)) % order.length]; setTab(t); $("tab-btn-" + t).focus();
     };
   }
@@ -1118,6 +1219,7 @@ td.warn { color: var(--bad); }
   function render() {
     if (state.tab === "mass") return renderMass();
     if (CRM_TABS.includes(state.tab)) return renderCrp();
+    if (state.tab === "tg") return renderTg();
     renderAlerts(); renderKpis(); renderChains(); renderConvGoals(); renderConvResult(); renderTrend(); renderMatrix();
   }
 

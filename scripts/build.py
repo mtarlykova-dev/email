@@ -418,6 +418,137 @@ def build_crm(cfg, crm, rows, merges, touch, amo):
     return out
 
 
+def build_tg(cfg, rows, meta, merges, touch, tg):
+    """Вкладка «Telegram → CAP / CRP»: клик по ссылке на Telegram Personal в письме -> входящее в TG в сделке.
+
+    Конверсии ставит сценарий amoCRM (флаг «Email-конверсия» + поля письма), здесь мы их только считаем.
+    Знаменатель — люди, кликнувшие на Telegram в письмах цепочек (Sendsay), у которых в amo нашёлся контакт
+    по email и сделка в воронке: клики без контакта или сделки сценарий amo игнорирует, они показаны отдельно.
+    В отчёт идут агрегаты и номера сделок, без адресов.
+    """
+    tc = cfg.get("tg_conv") or {}
+    win = int(tc.get("window_days", 7))
+    pipes = [[k, (p or {}).get("name", k.upper())] for k, p in (tc.get("pipelines") or {}).items() if not k.startswith("_")]
+    out = {"window_days": win, "pipelines": pipes, "has_touch": bool(touch), "has_amo": bool(tg),
+           "flag_field_id": tc.get("flag_field_id", 1011137)}
+    if not touch:
+        return out
+    tg = tg or {}
+
+    def dt_(s):
+        return dt.datetime.strptime(s[:16], "%Y-%m-%d %H:%M")
+
+    # Письма: подпись как в карточках цепочек + название сценария.
+    by_name = {(r["seq"], r["name"], r["subject"]): (r["letter"], r["lang"], r["step"]) for r in rows}
+    labels = letter_labels(rows)
+    issue_letter, letters = {}, {}
+    for iid, (seq, name, subj) in touch["issues"].items():
+        seq = merges.get(seq, seq)
+        hit = by_name.get((seq, name, subj)) or next((v for (s_, n, _), v in by_name.items() if s_ == seq and n == name), None) \
+            or (f"?:{name or subj}", detect_lang(subj, name), 0)
+        key = f"{seq}|{hit[0]}"
+        issue_letter[iid] = key
+        letters.setdefault(key, {"key": key, "seq": seq, "scenario": (meta.get(seq) or {}).get("name", f"Сценарий #{seq}"),
+                                 "label": labels.get((seq, hit[0]), f"Письмо «{subj or name}»"), "lang": hit[1], "step": hit[2]})
+
+    clicks = {}  # email -> [(время, письмо)]
+    for email, iid, t, dest in touch["click"]:
+        if dest == "tg" and iid in issue_letter:
+            clicks.setdefault(email, []).append((t, issue_letter[iid]))
+    for v in clicks.values():
+        v.sort()
+    found = tg.get("clickers") or {}
+    since = touch["since"]
+    now = dt.datetime.now(MSK).replace(tzinfo=None)
+
+    # Конверсии из amo -> письмо цепочки: по ID выпуска, иначе по последнему TG-клику человека до сообщения.
+    convs = []
+    for c in tg.get("conv", []):
+        when = c.get("msg_at") or c.get("flag_at") or ""
+        ref = c.get("click_at") or when
+        if ref and ref[:10] < since:
+            continue  # клик раньше, чем есть данные Sendsay
+        iss = re.match(r"\d+", c.get("issue_id") or "")
+        key = issue_letter.get(iss.group(0)) if iss else None
+        if key is None:
+            for e in c.get("emails", []):
+                before = [k for t, k in clicks.get(e, []) if not when or t <= when]
+                if before:
+                    key = before[-1]
+                    break
+        lag = None
+        if c.get("click_at") and c.get("msg_at"):
+            lag = (dt_(c["msg_at"]) - dt_(c["click_at"])).total_seconds() / 3600
+        convs.append({"lead": c["lead"], "p": c.get("p") or "other", "pipeline": c.get("pipeline", ""), "status": c.get("status", ""),
+                      "letter_key": key, "letter": letters[key]["label"] if key else (c.get("letter") or f"письмо {c.get('letter_id') or '?'}"),
+                      "scenario": letters[key]["scenario"] if key else "", "chain": key is not None,
+                      "click": c.get("click_at") or "", "at": when, "lag_h": round(lag, 1) if lag is not None else None,
+                      "emails": c.get("emails", [])})
+    conv_emails = {e for c in convs for e in c["emails"]}
+
+    def view(pkey):
+        mine = lambda email: pkey == "all" or (found.get(email) or {}).get("p") == pkey  # noqa: E731
+        vc = [c for c in convs if pkey == "all" or c["p"] == pkey]
+        people = {e: cl for e, cl in clicks.items() if mine(e)}
+        with_deal = sum(1 for e in people if (found.get(e) or {}).get("p"))
+        why = {"no_contact": 0, "no_deal": 0, "unknown": 0}
+        if pkey == "all":
+            for e in people:
+                f = found.get(e)
+                if not f:
+                    why["unknown"] += 1
+                elif not f.get("p"):
+                    why[f.get("why", "unknown")] = why.get(f.get("why", "unknown"), 0) + 1
+        lt = {}
+        for e, cl in people.items():
+            for k in {k for _t, k in cl}:
+                x = lt.setdefault(k, dict(letters[k], clickers=0, with_deal=0, conv=0))
+                x["clickers"] += 1
+                if (found.get(e) or {}).get("p"):
+                    x["with_deal"] += 1
+        other = {}
+        for c in vc:
+            if c["letter_key"]:
+                lt.setdefault(c["letter_key"], dict(letters[c["letter_key"]], clickers=0, with_deal=0, conv=0))["conv"] += 1
+            else:
+                o = other.setdefault(c["letter"], {"label": c["letter"], "conv": 0})
+                o["conv"] += 1
+        weeks, open_ = {}, 0
+        for e, cl in people.items():
+            first, last = dt_(cl[0][0]), dt_(cl[-1][0])
+            wk = (first - dt.timedelta(days=first.weekday())).date().isoformat()
+            w = weeks.setdefault(wk, {"week": wk, "clickers": 0, "with_deal": 0, "conv": 0, "open": 0})
+            w["clickers"] += 1
+            has = bool((found.get(e) or {}).get("p"))
+            w["with_deal"] += has
+            if e in conv_emails and any(c["p"] == pkey or pkey == "all" for c in convs if e in c["emails"]):
+                w["conv"] += 1
+            elif has and now < last + dt.timedelta(days=win):
+                w["open"] += 1
+                open_ += 1
+        lags = sorted(c["lag_h"] for c in vc if c["lag_h"] is not None)
+        chain = sum(1 for c in vc if c["chain"])
+        return {
+            "clickers": len(people), "with_deal": with_deal, "why": why, "conv": len(vc), "conv_chain": chain,
+            "open": open_, "lag_median_h": lags[len(lags) // 2] if lags else None,
+            "letters": sorted(lt.values(), key=lambda x: (x["scenario"], x["lang"], x["step"])),
+            "other_letters": sorted(other.values(), key=lambda x: -x["conv"]),
+            "weeks": sorted(weeks.values(), key=lambda x: x["week"]),
+            "deals": sorted([{k: v for k, v in c.items() if k not in ("emails", "letter_key")} for c in vc],
+                            key=lambda d: d["at"], reverse=True),
+        }
+
+    views = {"all": view("all")}
+    for k, _n in pipes:
+        views[k] = view(k)
+    views["all"]["by_pipe"] = {k: {"with_deal": views[k]["with_deal"], "conv": views[k]["conv"], "conv_chain": views[k]["conv_chain"]}
+                               for k, _n in pipes}
+    tech = [c for c in convs if c["p"] not in {k for k, _ in pipes}]
+    out.update({"since": since, "touch_at": touch["generated_at"], "amo_at": tg.get("generated_at"), "views": views,
+                "other_pipe_conv": len(tech), "amo_url": f"https://{(cfg.get('amo') or {}).get('subdomain', '')}.amocrm.ru/leads/detail/"})
+    return out
+
+
 def build_campaigns(cfg, path):
     """Массовые рассылки: по строке на выпуск + продукт и язык."""
     c = cfg.get("campaigns", {})
@@ -515,6 +646,13 @@ def main():
     if amo_path.exists():
         with open(amo_path, encoding="utf-8") as f:
             amo = json.load(f)
+    tg_path = ROOT / "data" / "amo_tg.json"
+    if "--amo-tg" in sys.argv:
+        tg_path = ROOT / sys.argv[sys.argv.index("--amo-tg") + 1]
+    tg = None
+    if tg_path.exists():
+        with open(tg_path, encoding="utf-8") as f:
+            tg = json.load(f)
     cfg = load_config()
     if data_path.exists():
         with open(data_path, encoding="utf-8") as f:
@@ -568,6 +706,7 @@ def main():
         "rows": rows,
         "campaigns": build_campaigns(cfg, camp_path),
         "crm": build_crm_tabs(cfg, rows, merges, touch, amo),
+        "tg": build_tg(cfg, rows, meta, merges, touch, tg),
         "conv": build_conversions(cfg, rows, meta, merges, touch, os.environ.get("REPORT_PASSWORD", "")),
     }
     raw = json.dumps(report, ensure_ascii=False, separators=(",", ":")).encode("utf-8")

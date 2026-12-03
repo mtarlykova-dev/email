@@ -14,6 +14,8 @@ data/touch_demo.json
 data/demo_backoffice.csv
 data/amo.json
 data/amo_demo.json
+data/amo_tg.json
+data/amo_tg_demo.json
 
 # Массовые рассылки — тоже только агрегаты, но цифры в публичный репозиторий не кладём.
 data/campaigns.json
