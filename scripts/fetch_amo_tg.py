@@ -24,7 +24,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from common import ROOT, load_config  # noqa: E402
+from common import ROOT, load_config, skel  # noqa: E402
 from fetch_amo import AmoError, chunks, get  # noqa: E402
 
 OUT_FILE = ROOT / "data" / "amo_tg.json"
@@ -32,7 +32,7 @@ MSK = dt.timezone(dt.timedelta(hours=3))
 
 # Поля сделки, которые заполняет сценарий: ключ -> фрагмент названия поля в amo.
 FIELD_HINTS = {
-    "letter_id": "id письма",
+    "letter_id": "id письма",  # фрагменты сравниваются через skel(): регистр и русские/латинские буквы не важны
     "letter": "письмо и цепочка",
     "issue_id": "id выпуска",
     "click_at": "дата клика",
@@ -119,13 +119,15 @@ def main():  # noqa: C901
         if not batch or not data.get("_links", {}).get("next"):
             break
         page += 1
+    near = {i: n for i, n in fields.items() if abs(i - flag_id) <= 30 or "email" in skel(n) or skel("конверс") in skel(n)}
+    print("Похожие поля сделки: " + "; ".join(f"{i} «{n}»" for i, n in sorted(near.items())))
     if flag_id not in fields:
         print(f"::warning::Поля {flag_id} («Email-конверсия») нет в сделках amo")
     fid = {k: int(v) for k, v in (tc.get("fields") or {}).items() if str(v).isdigit()}
     for key, hint in FIELD_HINTS.items():
         if key in fid:
             continue
-        hit = [i for i, n in fields.items() if i != flag_id and hint in n.lower() and "конверс" in n.lower()]
+        hit = [i for i, n in fields.items() if i != flag_id and skel(hint) in skel(n) and ("email" in skel(n) or skel("конверс") in skel(n))]
         if hit:
             fid[key] = hit[0]
         else:

@@ -18,6 +18,16 @@ METRICS = ["sent", "delivered", "bounced", "opens", "u_opens", "clicks", "u_clic
 CYRILLIC = re.compile(r"[А-Яа-яЁё]")
 
 
+# Похожие русские и латинские буквы: в amo названия бывают смешанные («Оffer» с русской «О»).
+_HOMO = str.maketrans("аеорсхукмтнвіё", "aeopcxykmthbie")
+
+
+def skel(s):
+    """Название для сравнения: нижний регистр, обычные пробелы, похожие русские буквы -> латинские."""
+    s = str(s or "").replace("\u00a0", " ").lower().translate(_HOMO)
+    return " ".join(s.split())
+
+
 def load_config():
     with open(CONFIG_FILE, encoding="utf-8") as f:
         return json.load(f)
